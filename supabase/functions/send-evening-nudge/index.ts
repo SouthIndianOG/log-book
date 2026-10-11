@@ -16,7 +16,9 @@ webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
 // auth header.
 Deno.serve(async () => {
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-  const today = new Date().toISOString().slice(0, 10)
+  // The cron fires at 17:00 IST, but Deno runs in UTC. Use the IST calendar
+  // date to match the entry_date the phone stamps.
+  const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10)
 
   const { data: cases, error: casesError } = await supabase
     .from('cases')

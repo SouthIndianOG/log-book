@@ -1,5 +1,13 @@
 import type { ExportRow } from './useExportRows'
 
+const URGENCY_LABELS = { emergency: 'Emergency', elective: 'Elective' } as const
+const FAMILY_PLANNING_LABELS = {
+  none: 'None',
+  ppiucd: 'PPIUCD',
+  sterilisation: 'Sterilisation',
+  other: 'Other',
+} as const
+
 function csvEscape(value: string): string {
   if (/[",\n]/.test(value)) {
     return `"${value.replace(/"/g, '""')}"`
@@ -26,6 +34,8 @@ export function rowsToCsv(rows: ExportRow[]): string {
     'Facility',
     'Co-morbidities',
     'Obstetric Index',
+    'Urgency',
+    'Family Planning',
   ]
 
   const lines = [header.map(csvEscape).join(',')]
@@ -49,6 +59,8 @@ export function rowsToCsv(rows: ExportRow[]): string {
         r.facility,
         r.comorbidities,
         r.obstetricIndex,
+        r.urgency ? URGENCY_LABELS[r.urgency] : '',
+        r.familyPlanning ? FAMILY_PLANNING_LABELS[r.familyPlanning] : '',
       ]
         .map(csvEscape)
         .join(','),

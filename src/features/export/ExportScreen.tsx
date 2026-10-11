@@ -4,7 +4,15 @@ import { rowsToCsv, downloadCsv } from './csv'
 import { todayISO, addDaysISO } from '../../lib/date'
 import { Autocomplete } from '../../components/Autocomplete'
 import { getAutocompleteFacilities } from '../../lib/db/autocomplete'
-import { summarizeProcedures } from './serials'
+import { describeProcedureCount, summarizeProcedures } from './serials'
+import { MergeProceduresSheet } from './MergeProceduresSheet'
+
+const FP_LABELS: Record<string, string> = {
+  none: 'None',
+  ppiucd: 'PPIUCD',
+  sterilisation: 'Sterilisation',
+  other: 'Other',
+}
 
 export function ExportScreen({ userId }: { userId: string }) {
   const [filters, setFilters] = useState<ExportFilters>({
@@ -21,7 +29,12 @@ export function ExportScreen({ userId }: { userId: string }) {
   const rows = useExportRows(userId, filters)
   // Counts reflect every filter except the exact-procedure tap, so the chips stay visible.
   const summaryRows = useExportRows(userId, { ...filters, procedure: '' })
-  const procedureCounts = summarizeProcedures(summaryRows ?? [])
+  const wardSummaryRows = (summaryRows ?? []).filter((r) => r.mode === 'Inpatient')
+  const opdCount = (summaryRows ?? []).filter((r) => r.mode === 'OPD').length
+  const procedureCounts = summarizeProcedures(wardSummaryRows)
+  const [showAllProcedures, setShowAllProcedures] = useState(false)
+  const [mergeOpen, setMergeOpen] = useState(false)
+  const visibleCounts = showAllProcedures ? procedureCounts : procedureCounts.slice(0, 8)
 
   function handleExportCsv() {
     if (!rows) return
@@ -29,7 +42,6 @@ export function ExportScreen({ userId }: { userId: string }) {
   }
 
   function applyPreset(preset: 'this_month' | 'last_3_months' | 'fellowship_year' | 'all') {
-    const today = new Date()
     const todayStr = todayISO()
 
     if (preset === 'all') {
@@ -38,7 +50,7 @@ export function ExportScreen({ userId }: { userId: string }) {
     }
 
     if (preset === 'this_month') {
-      const firstDay = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10)
+      const firstDay = todayStr.slice(0, 8) + '01'
       setFilters((f) => ({ ...f, from: firstDay, to: todayStr }))
       return
     }
@@ -204,37 +216,36 @@ export function ExportScreen({ userId }: { userId: string }) {
         />
       </div>
 
-      {/* Procedure count summary */}
-      {procedureCounts.length > 0 && (
+      {/* Procedure count summary (ward procedures only) */}
+      {(procedureCounts.length > 0 || opdCount > 0) && (
         <div className="mb-4">
           <div className="flex items-center justify-between mb-1">
             <span className="text-xs text-neutral-600 font-medium">Procedure counts (tap to filter)</span>
-            {filters.procedure && (
-              <button
-                type="button"
-                onClick={() => setFilters((f) => ({ ...f, procedure: '' }))}
-                className="text-xs text-neutral-500 underline"
-              >
-                Clear
+            <div className="flex gap-3">
+              {filters.procedure && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((f) => ({ ...f, procedure: '' }))}
+                  className="text-xs text-neutral-500 underline"
+                >
+                  Clear
+                </button>
+              )}
+              <button type="button" onClick={() => setMergeOpen(true)} className="text-xs text-neutral-500 underline">
+                Clean up names
               </button>
-            )}
+            </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {procedureCounts.map((p) => {
+            {visibleCounts.map((p) => {
               const active = filters.procedure.trim().toLowerCase() === p.key
-              const split = [
-                p.performed ? `${p.performed} performed` : '',
-                p.assisted ? `${p.assisted} assisted` : '',
-                p.observed ? `${p.observed} observed` : '',
-              ]
-                .filter(Boolean)
-                .join(', ')
+              const detail = describeProcedureCount(p)
               return (
                 <button
                   key={p.key}
                   type="button"
-                  title={split}
-                  onClick={() => setFilters((f) => ({ ...f, procedure: active ? '' : p.label }))}
+                  title={detail}
+                  onClick={() => setFilters((f) => ({ ...f, procedure: active ? '' : p.label, caseType: 'all' }))}
                   className={`text-xs px-2 py-1 rounded-lg border text-left ${
                     active
                       ? 'bg-neutral-900 text-white border-neutral-900'
@@ -242,11 +253,39 @@ export function ExportScreen({ userId }: { userId: string }) {
                   }`}
                 >
                   <span className="font-semibold">{p.total}</span> {p.label}
-                  {split && <span className={active ? 'block text-[10px] opacity-80' : 'block text-[10px] text-neutral-400'}>{split}</span>}
+                  {detail && (
+                    <span className={active ? 'block text-[10px] opacity-80' : 'block text-[10px] text-neutral-400'}>
+                      {detail}
+                    </span>
+                  )}
                 </button>
               )
             })}
+            {opdCount > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setFilters((f) => ({ ...f, procedure: '', caseType: f.caseType === 'opd' ? 'all' : 'opd' }))
+                }
+                className={`text-xs px-2 py-1 rounded-lg border ${
+                  filters.caseType === 'opd'
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                }`}
+              >
+                <span className="font-semibold">{opdCount}</span> OPD log
+              </button>
+            )}
           </div>
+          {procedureCounts.length > 8 && (
+            <button
+              type="button"
+              onClick={() => setShowAllProcedures((v) => !v)}
+              className="mt-1.5 text-xs text-neutral-500 underline"
+            >
+              {showAllProcedures ? 'Show top 8' : `Show all ${procedureCounts.length} procedures`}
+            </button>
+          )}
         </div>
       )}
 
@@ -277,6 +316,8 @@ export function ExportScreen({ userId }: { userId: string }) {
               <th className="px-3 py-2 whitespace-nowrap">Age</th>
               <th className="px-3 py-2">Diagnosis / Visit</th>
               <th className="px-3 py-2">Procedure</th>
+              <th className="px-3 py-2 whitespace-nowrap">Urgency</th>
+              <th className="px-3 py-2 whitespace-nowrap">FP</th>
               <th className="px-3 py-2 whitespace-nowrap">Role</th>
               <th className="px-3 py-2 whitespace-nowrap">Tag</th>
               <th className="px-3 py-2 whitespace-nowrap">Facility</th>
@@ -304,6 +345,8 @@ export function ExportScreen({ userId }: { userId: string }) {
                 <td className="px-3 py-2 whitespace-nowrap text-neutral-600">{r.patientAge || '-'}</td>
                 <td className="px-3 py-2 text-neutral-800">{r.diagnosis || '-'}</td>
                 <td className="px-3 py-2 font-medium text-neutral-900">{r.procedure || '-'}</td>
+                <td className="px-3 py-2 whitespace-nowrap capitalize text-neutral-600">{r.urgency || '-'}</td>
+                <td className="px-3 py-2 whitespace-nowrap text-neutral-600">{FP_LABELS[r.familyPlanning] ?? '-'}</td>
                 <td className="px-3 py-2 whitespace-nowrap capitalize text-neutral-700">{r.role}</td>
                 <td className="px-3 py-2 whitespace-nowrap font-semibold text-purple-700">{r.fellowshipTag || '-'}</td>
                 <td className="px-3 py-2 whitespace-nowrap text-neutral-700">{r.facility || '-'}</td>
@@ -325,6 +368,7 @@ export function ExportScreen({ userId }: { userId: string }) {
           <p className="text-xs text-neutral-500 px-3 py-8 text-center">No matching log entries found.</p>
         )}
       </div>
+      {mergeOpen && <MergeProceduresSheet userId={userId} onClose={() => setMergeOpen(false)} />}
     </div>
   )
 }

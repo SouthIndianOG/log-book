@@ -1,11 +1,23 @@
 import { normaliseFacility } from '../../lib/db/autocomplete'
-import type { Case, HospitalVisit, PaymentStatus } from '../../lib/db/types'
+import type { Case, HospitalVisit, OpdEntry, PaymentStatus } from '../../lib/db/types'
 
 export const NO_FACILITY = 'No facility'
 
-/** One billable line on a facility statement: an OPD visit or a case/procedure fee. */
+const OPD_TYPE_LABELS: Record<string, string> = {
+  usg: 'USG',
+  mtp: 'MTP',
+  contraception: 'Contraception',
+  gdm: 'GDM',
+  ectopic_hcg: 'Ectopic hCG',
+  other: 'OPD consult',
+}
+
+/**
+ * One billable line on a facility statement: a payments-tab OPD visit
+ * ('visit'), an OPD log entry with a fee ('opd_log'), or a case fee ('case').
+ */
 export interface PaymentLine {
-  source: 'opd' | 'case'
+  source: 'visit' | 'opd_log' | 'case'
   id: string
   date: string
   facility: string
@@ -33,7 +45,7 @@ export function facilityKey(facility: string | null | undefined): string {
 
 export function visitToLine(v: HospitalVisit): PaymentLine {
   return {
-    source: 'opd',
+    source: 'visit',
     id: v.id,
     date: v.visit_date,
     facility: normaliseFacility(v.hospital) || NO_FACILITY,
@@ -61,8 +73,28 @@ export function caseToLine(c: Case): PaymentLine | null {
   }
 }
 
-export function buildLines(visits: HospitalVisit[], cases: Case[]): PaymentLine[] {
+/** OPD log entries only produce a line when a fee was entered. */
+export function opdEntryToLine(o: OpdEntry): PaymentLine | null {
+  if (o.fee == null) return null
+  return {
+    source: 'opd_log',
+    id: o.id,
+    date: o.entry_date,
+    facility: o.facility ? normaliseFacility(o.facility) : NO_FACILITY,
+    patient: o.patient_name,
+    service: o.procedure_type === 'other' ? o.other_description || 'OPD consult' : (OPD_TYPE_LABELS[o.procedure_type] ?? o.procedure_type),
+    amount: o.fee,
+    status: o.fee_status ?? 'unpaid',
+    paidDate: o.fee_paid_date ?? null,
+  }
+}
+
+export function buildLines(visits: HospitalVisit[], cases: Case[], opdEntries: OpdEntry[] = []): PaymentLine[] {
   const lines = visits.map(visitToLine)
+  for (const o of opdEntries) {
+    const line = opdEntryToLine(o)
+    if (line) lines.push(line)
+  }
   for (const c of cases) {
     const line = caseToLine(c)
     if (line) lines.push(line)
@@ -86,8 +118,8 @@ export function monthlyStatements(lines: PaymentLine[], month: string): Facility
       groups.set(key, g)
     }
     g.lines.push(line)
-    if (line.source === 'opd') g.opdCount += 1
-    else g.procedureCount += 1
+    if (line.source === 'case') g.procedureCount += 1
+    else g.opdCount += 1
     g.billed += line.amount
     if (line.status === 'paid') g.paid += line.amount
     else g.outstanding += line.amount
@@ -112,7 +144,7 @@ export function statementToCsv(statement: FacilityStatement): string {
   const lines = [header.join(',')]
   for (const l of statement.lines) {
     lines.push(
-      [l.date, l.source === 'opd' ? 'OPD' : 'Procedure', l.patient, l.service, String(l.amount), l.status, l.paidDate ?? '']
+      [l.date, l.source === 'case' ? 'Procedure' : 'OPD', l.patient, l.service, String(l.amount), l.status, l.paidDate ?? '']
         .map(csvEscape)
         .join(','),
     )

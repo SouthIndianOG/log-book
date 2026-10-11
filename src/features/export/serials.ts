@@ -43,21 +43,77 @@ export interface ProcedureCount {
   performed: number
   assisted: number
   observed: number
+  emergency: number
+  elective: number
+  ppiucd: number
+  sterilisation: number
 }
 
 /** Counts rows per procedure (case-insensitive), most frequent first. */
-export function summarizeProcedures(rows: { procedure: string; role: string }[]): ProcedureCount[] {
+export function summarizeProcedures(
+  rows: { procedure: string; role: string; urgency?: string; familyPlanning?: string }[],
+): ProcedureCount[] {
   const map = new Map<string, ProcedureCount>()
   for (const r of rows) {
     const key = procedureKey(r.procedure)
     if (!key) continue
     let entry = map.get(key)
     if (!entry) {
-      entry = { key, label: r.procedure.trim(), total: 0, performed: 0, assisted: 0, observed: 0 }
+      entry = {
+        key,
+        label: r.procedure.trim(),
+        total: 0,
+        performed: 0,
+        assisted: 0,
+        observed: 0,
+        emergency: 0,
+        elective: 0,
+        ppiucd: 0,
+        sterilisation: 0,
+      }
       map.set(key, entry)
     }
     entry.total += 1
     if (r.role === 'performed' || r.role === 'assisted' || r.role === 'observed') entry[r.role] += 1
+    if (r.urgency === 'emergency' || r.urgency === 'elective') entry[r.urgency] += 1
+    if (r.familyPlanning === 'ppiucd' || r.familyPlanning === 'sterilisation') entry[r.familyPlanning] += 1
   }
   return Array.from(map.values()).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label))
+}
+
+/** "30 emergency, 12 elective · 8 PPIUCD" - the detail line under a procedure count. */
+export function describeProcedureCount(p: ProcedureCount): string {
+  const roles = [
+    p.performed ? `${p.performed} performed` : '',
+    p.assisted ? `${p.assisted} assisted` : '',
+    p.observed ? `${p.observed} observed` : '',
+  ].filter(Boolean)
+  const urgency = [p.emergency ? `${p.emergency} emergency` : '', p.elective ? `${p.elective} elective` : ''].filter(Boolean)
+  const fp = [p.ppiucd ? `${p.ppiucd} PPIUCD` : '', p.sterilisation ? `${p.sterilisation} sterilisation` : ''].filter(Boolean)
+  return [roles.join(', '), urgency.join(', '), fp.join(', ')].filter(Boolean).join(' · ')
+}
+
+export interface ProcedureVariant {
+  key: string
+  label: string
+  count: number
+  ids: string[]
+}
+
+/**
+ * Every distinct procedure spelling (case-insensitive), with the ids of the
+ * cases using it - the input for the merge-names tool. Most used first.
+ */
+export function listProcedureVariants(cases: { id: string; procedure?: string | null }[]): ProcedureVariant[] {
+  const map = new Map<string, ProcedureVariant>()
+  for (const c of cases) {
+    const label = c.procedure?.trim()
+    if (!label) continue
+    const key = procedureKey(label)
+    const v = map.get(key) ?? { key, label, count: 0, ids: [] }
+    v.count += 1
+    v.ids.push(c.id)
+    map.set(key, v)
+  }
+  return Array.from(map.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
 }

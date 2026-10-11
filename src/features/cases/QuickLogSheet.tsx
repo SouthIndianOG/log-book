@@ -21,6 +21,7 @@ export function QuickLogSheet({
   entryDate,
   onClose,
   onDischarge,
+  onRefer,
   onEdit,
 }: {
   activeCase: Case
@@ -28,6 +29,7 @@ export function QuickLogSheet({
   entryDate?: string
   onClose: () => void
   onDischarge: () => void
+  onRefer: () => void
   onEdit: () => void
 }) {
   const date = entryDate ?? todayISO()
@@ -504,9 +506,14 @@ export function QuickLogSheet({
       )}
 
       {!isBackfill && (
-        <button type="button" onClick={onDischarge} className="w-full text-sm text-red-600 underline mt-6">
-          Discharge this case
-        </button>
+        <div className="flex justify-center gap-6 mt-6">
+          <button type="button" onClick={onRefer} className="text-sm text-neutral-700 underline">
+            Refer to higher centre
+          </button>
+          <button type="button" onClick={onDischarge} className="text-sm text-red-600 underline">
+            Discharge this case
+          </button>
+        </div>
       )}
     </BottomSheet>
   )

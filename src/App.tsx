@@ -9,6 +9,8 @@ import { ExportScreen } from './features/export/ExportScreen'
 import { PaymentsHome } from './features/payments/PaymentsHome'
 import { AnalyticsScreen } from './features/analytics/AnalyticsScreen'
 import { EnableNudgeBanner } from './features/push/EnableNudgeBanner'
+import { SyncDot } from './components/SyncDot'
+import { useReferredCases } from './features/cases/useReferredCases'
 
 type Mode = 'cases' | 'opd' | 'payments' | 'analytics' | 'export'
 
@@ -23,6 +25,7 @@ const TABS: { mode: Mode; label: string }[] = [
 function App() {
   const { session, loading } = useSession()
   const [mode, setMode] = useState<Mode>('cases')
+  const { pendingCount: pendingReferrals } = useReferredCases()
 
   useEffect(() => {
     if (session) void ensureComplicationTypesSeeded(session.user.id)
@@ -49,8 +52,14 @@ function App() {
             }`}
           >
             {tab.label}
+            {tab.mode === 'cases' && pendingReferrals > 0 && (
+              <span className="ml-1 align-top text-[10px] bg-amber-500 text-white rounded-full px-1.5 py-0.5">
+                {pendingReferrals}
+              </span>
+            )}
           </button>
         ))}
+        <SyncDot />
         <button
           type="button"
           onClick={() => supabase.auth.signOut()}

@@ -135,10 +135,11 @@ export function AnalyticsScreen({ userId }: { userId: string }) {
         <p className="text-sm text-neutral-500 py-8 text-center">Nothing logged in this period.</p>
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-2 mb-6">
+          <div className="grid grid-cols-4 gap-2 mb-6">
             <Tile label="Ward cases" value={analytics.totals.cases} />
             <Tile label="OPD log" value={analytics.totals.opd} />
             <Tile label="Discharged" value={analytics.totals.discharged} />
+            <Tile label="Referred" value={analytics.totals.referred} />
           </div>
 
           <Section title="Procedures">
@@ -147,6 +148,14 @@ export function AnalyticsScreen({ userId }: { userId: string }) {
 
           <Section title="Role">
             <BarList items={analytics.roleMix} />
+          </Section>
+
+          <Section title="Urgency">
+            <BarList items={analytics.urgency} empty="No urgency recorded." />
+          </Section>
+
+          <Section title="Family planning">
+            <BarList items={analytics.familyPlanning} empty="No family planning recorded." />
           </Section>
 
           <Section title="Monthly volume">
@@ -215,6 +224,31 @@ export function AnalyticsScreen({ userId }: { userId: string }) {
 
           <Section title="Obstetric index">
             <BarList items={[...analytics.obstetric.parity, ...analytics.obstetric.previousDelivery]} empty="No obstetric index recorded." />
+          </Section>
+
+          <Section title="Referrals">
+            {analytics.referrals.total === 0 ? (
+              <p className="text-xs text-neutral-500">No referrals in this period.</p>
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <Tile label="Referred" value={analytics.referrals.total} />
+                  <Tile label="Outcome pending" value={analytics.referrals.pending} />
+                </div>
+                <div>
+                  <p className="text-xs text-neutral-500 mb-1">By centre</p>
+                  <BarList items={analytics.referrals.byCentre} />
+                </div>
+                <div>
+                  <p className="text-xs text-neutral-500 mb-1">By reason</p>
+                  <BarList items={analytics.referrals.byReason} empty="No reasons recorded." />
+                </div>
+                <div>
+                  <p className="text-xs text-neutral-500 mb-1">Outcome</p>
+                  <BarList items={analytics.referrals.byOutcome} />
+                </div>
+              </div>
+            )}
           </Section>
 
           <Section title="Outcomes">

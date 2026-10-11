@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { BottomSheet } from '../../components/BottomSheet'
 import { db } from '../../lib/db/schema'
-import { createRecord } from '../../lib/sync/outbox'
+import { createRecord, deleteRecord, updateRecord } from '../../lib/sync/outbox'
 import { todayISO, addDaysISO } from '../../lib/date'
 import type {
+  OpdEntry,
+  PaymentStatus,
   OpdProcedureType,
   GdmVisitType,
   EctopicMgmtType,
@@ -11,7 +13,7 @@ import type {
 } from '../../lib/db/types'
 import { Autocomplete } from '../../components/Autocomplete'
 import { getAutocompleteFacilities, normaliseFacility, toTitleCase } from '../../lib/db/autocomplete'
-import { getLastFacility, rememberFacility } from '../cases/caseDetails'
+import { DEFAULT_FACILITY } from '../cases/caseDetails'
 
 const PROCEDURE_LABELS: Record<OpdProcedureType, string> = {
   usg: 'USG (Ultrasound)',
@@ -22,12 +24,15 @@ const PROCEDURE_LABELS: Record<OpdProcedureType, string> = {
   other: 'Other OPD Procedure / Consult',
 }
 
+const numStr = (v: number | null | undefined) => (v != null ? String(v) : '')
+
 export function OpdEntryForm({
   userId,
   procedureType,
   initialPatientName,
   initialPatientRef,
   initialGdmVisitType,
+  entry,
   onClose,
   onSaved,
 }: {
@@ -36,56 +41,60 @@ export function OpdEntryForm({
   initialPatientName?: string
   initialPatientRef?: string | null
   initialGdmVisitType?: GdmVisitType
+  /** When given, the form edits this entry instead of creating a new one. */
+  entry?: OpdEntry
   onClose: () => void
   onSaved: () => void
 }) {
-  const [patientName, setPatientName] = useState(initialPatientName ?? '')
-  const [patientAge, setPatientAge] = useState('')
-  const [patientRef, setPatientRef] = useState(initialPatientRef ?? '')
-  const [entryDate, setEntryDate] = useState(todayISO())
-  const [fellowshipTag, setFellowshipTag] = useState('')
-  const [facility, setFacility] = useState(getLastFacility)
+  const [patientName, setPatientName] = useState(entry?.patient_name ?? initialPatientName ?? '')
+  const [patientAge, setPatientAge] = useState(numStr(entry?.patient_age))
+  const [patientRef, setPatientRef] = useState(entry?.patient_ref ?? initialPatientRef ?? '')
+  const [entryDate, setEntryDate] = useState(entry?.entry_date ?? todayISO())
+  const [fellowshipTag, setFellowshipTag] = useState(entry?.fellowship_tag ?? '')
+  const [facility, setFacility] = useState(entry ? (entry.facility ?? '') : DEFAULT_FACILITY)
+  const [fee, setFee] = useState(numStr(entry?.fee))
+  const [feeStatus, setFeeStatus] = useState<PaymentStatus>(entry?.fee_status ?? 'unpaid')
 
   // USG fields
-  const [usgScanType, setUsgScanType] = useState('Early Viability')
-  const [gestationalAge, setGestationalAge] = useState('')
-  const [usgFindings, setUsgFindings] = useState('')
-  const [usgEfw, setUsgEfw] = useState('')
-  const [usgAfi, setUsgAfi] = useState('')
-  const [usgFollowupNeeded, setUsgFollowupNeeded] = useState(false)
-  const [usgFollowupDate, setUsgFollowupDate] = useState('')
+  const [usgScanType, setUsgScanType] = useState(entry?.usg_scan_type ?? 'Early Viability')
+  const [gestationalAge, setGestationalAge] = useState(entry?.gestational_age ?? '')
+  const [usgFindings, setUsgFindings] = useState(entry?.usg_findings ?? '')
+  const [usgEfw, setUsgEfw] = useState(numStr(entry?.usg_efw))
+  const [usgAfi, setUsgAfi] = useState(numStr(entry?.usg_afi))
+  const [usgFollowupNeeded, setUsgFollowupNeeded] = useState(entry?.usg_followup_needed ?? false)
+  const [usgFollowupDate, setUsgFollowupDate] = useState(entry?.usg_followup_date ?? '')
 
   // MTP fields
-  const [mtpMethod, setMtpMethod] = useState('Medical (Mife + Miso)')
-  const [mtpIndication, setMtpIndication] = useState('')
-  const [mtpComplication, setMtpComplication] = useState('')
+  const [mtpMethod, setMtpMethod] = useState(entry?.mtp_method ?? 'Medical (Mife + Miso)')
+  const [mtpIndication, setMtpIndication] = useState(entry?.mtp_indication ?? '')
+  const [mtpComplication, setMtpComplication] = useState(entry?.mtp_complication ?? '')
 
   // Contraception fields
-  const [contraceptionMethod, setContraceptionMethod] = useState('DMPA (Depo)')
-  const [contraceptionAction, setContraceptionAction] = useState<ContraceptionAction>('administration')
-  const [contraceptionDueDate, setContraceptionDueDate] = useState('')
-  const [contraceptionNotes, setContraceptionNotes] = useState('')
+  const [contraceptionMethod, setContraceptionMethod] = useState(entry?.contraception_method ?? 'DMPA (Depo)')
+  const [contraceptionAction, setContraceptionAction] = useState<ContraceptionAction>(entry?.contraception_action ?? 'administration')
+  const [contraceptionDueDate, setContraceptionDueDate] = useState(entry?.contraception_due_date ?? '')
+  const [contraceptionNotes, setContraceptionNotes] = useState(entry?.contraception_notes ?? '')
 
   // GDM fields
-  const [gdmVisitType, setGdmVisitType] = useState<GdmVisitType>(initialGdmVisitType ?? 'new')
-  const [gdmFasting, setGdmFasting] = useState('')
-  const [gdmPp, setGdmPp] = useState('')
-  const [gdmManagement, setGdmManagement] = useState('Diet alone')
-  const [gdmNextVisitDate, setGdmNextVisitDate] = useState('')
+  const [gdmVisitType, setGdmVisitType] = useState<GdmVisitType>(entry?.gdm_visit_type ?? initialGdmVisitType ?? 'new')
+  const [gdmFasting, setGdmFasting] = useState(numStr(entry?.gdm_fasting_value))
+  const [gdmPp, setGdmPp] = useState(numStr(entry?.gdm_pp_value))
+  const [gdmManagement, setGdmManagement] = useState(entry?.gdm_management ?? 'Diet alone')
+  const [gdmNextVisitDate, setGdmNextVisitDate] = useState(entry?.gdm_next_visit_date ?? '')
 
   // Ectopic hCG fields
-  const [ectopicMgmtType, setEctopicMgmtType] = useState<EctopicMgmtType>('medical_mtx')
-  const [ectopicHcgValue, setEctopicHcgValue] = useState('')
-  const [ectopicDayNum, setEctopicDayNum] = useState(1)
-  const [ectopicMassSize, setEctopicMassSize] = useState('')
-  const [ectopicSymptoms, setEctopicSymptoms] = useState('Asymptomatic')
-  const [ectopicNextHcgDate, setEctopicNextHcgDate] = useState('')
+  const [ectopicMgmtType, setEctopicMgmtType] = useState<EctopicMgmtType>(entry?.ectopic_mgmt_type ?? 'medical_mtx')
+  const [ectopicHcgValue, setEctopicHcgValue] = useState(numStr(entry?.ectopic_hcg_value))
+  const [ectopicDayNum, setEctopicDayNum] = useState(entry?.ectopic_day_num ?? 1)
+  const [ectopicMassSize, setEctopicMassSize] = useState(entry?.ectopic_mass_size ?? '')
+  const [ectopicSymptoms, setEctopicSymptoms] = useState(entry?.ectopic_symptoms ?? 'Asymptomatic')
+  const [ectopicNextHcgDate, setEctopicNextHcgDate] = useState(entry?.ectopic_next_hcg_date ?? '')
 
   // HPE fields
-  const [hpeSent, setHpeSent] = useState(false)
-  const [hpeNotes, setHpeNotes] = useState('')
+  const [hpeSent, setHpeSent] = useState(entry ? entry.hpe_status === 'pending' || entry.hpe_status === 'received' : false)
+  const [hpeNotes, setHpeNotes] = useState(entry?.hpe_notes ?? '')
 
-  const [otherDescription, setOtherDescription] = useState('')
+  const [otherDescription, setOtherDescription] = useState(entry?.other_description ?? '')
   const [photo, setPhoto] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -93,13 +102,12 @@ export function OpdEntryForm({
     e.preventDefault()
     setSaving(true)
     const now = new Date().toISOString()
-    const entryId = crypto.randomUUID()
+    const entryId = entry?.id ?? crypto.randomUUID()
     const facilityValue = facility.trim() ? normaliseFacility(facility) : null
-    rememberFacility(facilityValue ?? '')
+    const feeNum = fee.trim() === '' ? NaN : Number(fee)
+    const hasFee = !Number.isNaN(feeNum)
 
-    await createRecord('opd_entries', {
-      id: entryId,
-      user_id: userId,
+    const fields = {
       procedure_type: procedureType,
       patient_name: toTitleCase(patientName.trim()),
       patient_age: patientAge ? parseInt(patientAge, 10) : null,
@@ -107,6 +115,9 @@ export function OpdEntryForm({
       entry_date: entryDate,
       gestational_age: gestationalAge.trim() || null,
       facility: facilityValue,
+      fee: hasFee ? feeNum : null,
+      fee_status: hasFee ? feeStatus : null,
+      fee_paid_date: hasFee && feeStatus === 'paid' ? (entry?.fee_paid_date ?? entryDate) : null,
 
       // USG
       usg_scan_type: procedureType === 'usg' ? usgScanType : null,
@@ -143,14 +154,25 @@ export function OpdEntryForm({
       ectopic_next_hcg_date: procedureType === 'ectopic_hcg' ? ectopicNextHcgDate || null : null,
 
       // HPE
-      hpe_status: hpeSent ? 'pending' : 'none',
+      // an already-received result stays received when the entry is edited
+      hpe_status: !hpeSent ? 'none' : entry?.hpe_status === 'received' ? 'received' : 'pending',
       hpe_notes: hpeSent && hpeNotes.trim() ? hpeNotes.trim() : null,
 
       other_description: procedureType === 'other' ? otherDescription.trim() || null : null,
       fellowship_tag: fellowshipTag.trim() || null,
-      updated_at: now,
-      created_at: now,
-    })
+    }
+
+    if (entry) {
+      await updateRecord('opd_entries', entry.id, fields)
+    } else {
+      await createRecord('opd_entries', {
+        id: entryId,
+        user_id: userId,
+        ...fields,
+        updated_at: now,
+        created_at: now,
+      })
+    }
 
     if (photo) {
       const attachmentId = crypto.randomUUID()
@@ -170,9 +192,26 @@ export function OpdEntryForm({
     onSaved()
   }
 
+  async function handleDelete() {
+    if (!entry || !window.confirm(`Delete this ${PROCEDURE_LABELS[procedureType]} entry for ${entry.patient_name}?`)) return
+    // Drop this entry's photos (and any not-yet-uploaded copies) so they can't
+    // fail on a missing parent once the delete reaches Supabase.
+    const photos = await db.attachments.where('opd_entry_id').equals(entry.id).toArray()
+    const photoIds = new Set(photos.map((p) => p.id))
+    await db.attachments.bulkDelete(Array.from(photoIds))
+    await db.sync_queue
+      .filter((q) => q.table === 'attachments' && photoIds.has(q.recordId))
+      .delete()
+    await deleteRecord('opd_entries', entry.id)
+    onSaved()
+  }
+
   return (
     <BottomSheet onClose={onClose}>
-      <h2 className="text-base font-medium text-neutral-900 mb-3">{PROCEDURE_LABELS[procedureType]}</h2>
+      <h2 className="text-base font-medium text-neutral-900 mb-3">
+        {entry ? 'Edit — ' : ''}
+        {PROCEDURE_LABELS[procedureType]}
+      </h2>
       <form onSubmit={handleSubmit} className="space-y-3.5 max-h-[75vh] overflow-y-auto pr-1">
         <div className="grid grid-cols-3 gap-2">
           <div className="col-span-2">
@@ -817,6 +856,37 @@ export function OpdEntryForm({
           )}
         </div>
 
+        <div className="grid grid-cols-2 gap-2 items-end">
+          <div>
+            <label htmlFor="opd-fee" className="block text-xs text-neutral-600 mb-1">
+              Fee billed (optional)
+            </label>
+            <input
+              id="opd-fee"
+              name="fee"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              value={fee}
+              onChange={(e) => setFee(e.target.value)}
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              placeholder="₹"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={fee.trim() === ''}
+            onClick={() => setFeeStatus(feeStatus === 'paid' ? 'unpaid' : 'paid')}
+            className={`py-2 text-xs font-medium rounded-lg border transition-colors disabled:opacity-40 ${
+              feeStatus === 'paid'
+                ? 'bg-green-600 text-white border-green-600'
+                : 'bg-white text-neutral-600 border-neutral-300'
+            }`}
+          >
+            {feeStatus === 'paid' ? 'Paid on the spot ✓' : 'Paid on the spot?'}
+          </button>
+        </div>
+
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label htmlFor="opd-fellowship-tag" className="block text-xs text-neutral-600 mb-1">
@@ -852,8 +922,13 @@ export function OpdEntryForm({
           disabled={saving || !patientName.trim()}
           className="w-full rounded-lg bg-neutral-900 text-white py-3 font-medium text-sm disabled:opacity-50 mt-2"
         >
-          {saving ? 'Saving…' : 'Save Entry'}
+          {saving ? 'Saving…' : entry ? 'Save changes' : 'Save Entry'}
         </button>
+        {entry && (
+          <button type="button" onClick={() => void handleDelete()} className="w-full text-sm text-red-600 underline">
+            Delete entry
+          </button>
+        )}
       </form>
     </BottomSheet>
   )

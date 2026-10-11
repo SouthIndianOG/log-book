@@ -2,13 +2,12 @@ import { useState, type FormEvent } from 'react'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Autocomplete } from '../../components/Autocomplete'
 import { updateRecord } from '../../lib/sync/outbox'
-import { getAutocompleteProcedures, toTitleCase } from '../../lib/db/autocomplete'
+import { canonicalProcedure, getAutocompleteProcedures, toTitleCase } from '../../lib/db/autocomplete'
 import type { Case } from '../../lib/db/types'
 import { CaseDetailsFields } from './CaseDetailsFields'
 import {
   caseDetailsFromCase,
   caseDetailsToFields,
-  rememberFacility,
   type CaseDetailsValue,
 } from './caseDetails'
 
@@ -35,13 +34,12 @@ export function EditCaseSheet({
     e.preventDefault()
     setSaving(true)
     const detailFields = caseDetailsToFields(details, activeCase)
-    rememberFacility(detailFields.facility ?? '')
     await updateRecord('cases', activeCase.id, {
       patient_name: patientName.trim(),
       patient_age: patientAge ? parseInt(patientAge, 10) : null,
       patient_ref: patientRef.trim() || null,
       diagnosis: diagnosis.trim() ? toTitleCase(diagnosis) : null,
-      procedure: procedure.trim() ? toTitleCase(procedure) : null,
+      procedure: procedure.trim() ? canonicalProcedure(procedure) : null,
       ...detailFields,
     })
     setSaving(false)

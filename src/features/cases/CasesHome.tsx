@@ -4,15 +4,21 @@ import { QuickLogSheet } from './QuickLogSheet'
 import { DischargeSheet } from './DischargeSheet'
 import { NewCaseSheet } from './NewCaseSheet'
 import { EditCaseSheet } from './EditCaseSheet'
+import { ReferSheet } from './ReferSheet'
+import { ReferralOutcomeSheet } from './ReferralOutcomeSheet'
+import { useReferredCases } from './useReferredCases'
 import { RecallSheet } from './RecallSheet'
-import { formatRelativeTime } from '../../lib/date'
+import { daysBetween, formatRelativeTime, todayISO } from '../../lib/date'
 import { formatObstetricIndex } from '../../lib/db/obstetricIndex'
+import { isReferralPending, referralOutcomeLabel } from '../../lib/db/referral'
 import type { Case } from '../../lib/db/types'
 
 type SheetState =
   | { type: 'quicklog'; case: Case; entryDate?: string }
   | { type: 'discharge'; case: Case }
   | { type: 'edit'; case: Case }
+  | { type: 'refer'; case: Case }
+  | { type: 'referral-outcome'; case: Case }
   | { type: 'new' }
   | { type: 'recall' }
   | null
@@ -21,6 +27,8 @@ export function CasesHome({ userId }: { userId: string }) {
   const rows = useActiveCases()
   const [sheet, setSheet] = useState<SheetState>(null)
   const [unloggedOnly, setUnloggedOnly] = useState(false)
+  const [view, setView] = useState<'active' | 'referred'>('active')
+  const referred = useReferredCases()
 
   const visibleRows = (rows ?? []).filter((r) => !unloggedOnly || !r.hasEntryToday)
   const loggedCount = (rows ?? []).filter((r) => r.hasEntryToday).length
@@ -35,6 +43,7 @@ export function CasesHome({ userId }: { userId: string }) {
             {loggedCount}/{totalCount} logged today
           </p>
         </div>
+        {view === 'active' && (
         <button
           type="button"
           onClick={() => setUnloggedOnly((v) => !v)}
@@ -46,8 +55,69 @@ export function CasesHome({ userId }: { userId: string }) {
         >
           Unlogged only
         </button>
+        )}
       </header>
 
+      <div className="flex border-b border-neutral-200">
+        {(
+          [
+            ['active', `Active (${totalCount})`],
+            ['referred', `Referred (${referred.cases.length})${referred.pendingCount > 0 ? ` · ${referred.pendingCount} pending` : ''}`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setView(id)}
+            className={`flex-1 py-2 text-xs font-medium border-b-2 ${
+              view === id ? 'text-neutral-900 border-neutral-900' : 'text-neutral-400 border-transparent'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'referred' && (
+        <ul>
+          {referred.cases.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => setSheet({ type: 'referral-outcome', case: c })}
+                className="w-full text-left px-4 py-3 border-b border-neutral-100 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-neutral-900 truncate">
+                    {c.patient_name}
+                    <span className="text-neutral-500"> — {c.diagnosis || c.procedure || ''}</span>
+                  </p>
+                  <p className="text-sm text-neutral-500 truncate">
+                    {c.referred_to || 'higher centre'} · {daysBetween(c.referred_date ?? c.admit_date, todayISO())}d ago
+                    {c.referral_reason ? ` · ${c.referral_reason}` : ''}
+                  </p>
+                </div>
+                <span
+                  className={`text-xs px-2 py-1 rounded-full shrink-0 ${
+                    isReferralPending(c) ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-700'
+                  }`}
+                >
+                  {isReferralPending(c)
+                    ? c.referral_outcome
+                      ? referralOutcomeLabel(c.referral_outcome)
+                      : 'outcome pending'
+                    : referralOutcomeLabel(c.referral_outcome)}
+                </span>
+              </button>
+            </li>
+          ))}
+          {referred.cases.length === 0 && (
+            <p className="text-sm text-neutral-500 px-4 py-8 text-center">No referred cases.</p>
+          )}
+        </ul>
+      )}
+
+      {view === 'active' && (
       <ul>
         {visibleRows.map((row) => (
           <li key={row.case.id}>
@@ -99,6 +169,7 @@ export function CasesHome({ userId }: { userId: string }) {
           </p>
         )}
       </ul>
+      )}
 
       <div className="fixed bottom-0 inset-x-0 bg-white border-t border-neutral-200 px-4 py-3 flex gap-3">
         <button
@@ -124,11 +195,16 @@ export function CasesHome({ userId }: { userId: string }) {
           entryDate={sheet.entryDate}
           onClose={() => setSheet(null)}
           onDischarge={() => setSheet({ type: 'discharge', case: sheet.case })}
+          onRefer={() => setSheet({ type: 'refer', case: sheet.case })}
           onEdit={() => setSheet({ type: 'edit', case: sheet.case })}
         />
       )}
       {sheet?.type === 'discharge' && (
         <DischargeSheet activeCase={sheet.case} onClose={() => setSheet(null)} />
+      )}
+      {sheet?.type === 'refer' && <ReferSheet activeCase={sheet.case} onClose={() => setSheet(null)} />}
+      {sheet?.type === 'referral-outcome' && (
+        <ReferralOutcomeSheet referredCase={sheet.case} onClose={() => setSheet(null)} />
       )}
       {sheet?.type === 'edit' && <EditCaseSheet activeCase={sheet.case} onClose={() => setSheet(null)} />}
       {sheet?.type === 'new' && <NewCaseSheet userId={userId} onClose={() => setSheet(null)} />}

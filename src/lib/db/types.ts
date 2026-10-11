@@ -3,6 +3,16 @@ export type HpeStatus = 'none' | 'pending' | 'received'
 export type DischargeCondition = 'stable' | 'fair' | 'guarded' | 'ama'
 export type PaymentStatus = 'unpaid' | 'paid'
 export type PrevDelivery = 'none' | 'prev_vd' | 'prev_cs'
+export type Urgency = 'emergency' | 'elective'
+export type FamilyPlanning = 'none' | 'ppiucd' | 'sterilisation' | 'other'
+export type CaseStatus = 'active' | 'discharged' | 'referred'
+export type ReferralOutcome =
+  | 'delivered'
+  | 'surgery_done'
+  | 'recovered_discharged'
+  | 'died'
+  | 'lost_to_follow_up'
+  | 'still_admitted'
 
 export interface Case {
   id: string
@@ -14,7 +24,7 @@ export interface Case {
   procedure?: string | null
   role: SurgicalRole
   admit_date: string
-  status: 'active' | 'discharged'
+  status: CaseStatus
   discharge_date?: string | null
   discharge_condition?: DischargeCondition | null
   discharge_outcome?: string | null
@@ -33,6 +43,18 @@ export interface Case {
   oi_living?: number | null
   oi_prev_delivery?: PrevDelivery | null
   oi_ga?: string | null
+  // Surgery details kept separate from the procedure name so counts stay clean
+  urgency?: Urgency | null
+  family_planning?: FamilyPlanning | null
+
+  // Referral to a higher centre (status = 'referred')
+  referred_date?: string | null
+  referred_to?: string | null
+  referral_reason?: string | null
+  referral_outcome?: ReferralOutcome | null
+  referral_outcome_date?: string | null
+  referral_outcome_notes?: string | null
+
   // Fee billed to the facility for this case (null = nothing billed)
   fee?: number | null
   fee_status?: PaymentStatus | null
@@ -149,6 +171,10 @@ export interface OpdEntry {
   other_description?: string | null
   fellowship_tag?: string | null
   facility?: string | null
+  // Fee billed to the facility for this OPD entry (null = nothing billed)
+  fee?: number | null
+  fee_status?: PaymentStatus | null
+  fee_paid_date?: string | null
   updated_at: string
   created_at: string
 }

@@ -110,4 +110,26 @@ describe('drainQueue', () => {
     expect(remaining[0].lastError).toContain('network down')
     expect(upsertMock).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps draining other records when the server rejects one, and holds back later writes to the rejected record', async () => {
+    const rejection = Object.assign(new Error('column "facility" does not exist'), { code: '42703' })
+    upsertMock.mockImplementationOnce(async () => ({ error: rejection as unknown as Error }))
+
+    const base = { operation: 'insert' as const, createdAt: new Date().toISOString(), attempts: 0 }
+    await db.sync_queue.bulkAdd([
+      { ...base, table: 'cases', recordId: 'bad', payload: { id: 'bad' } },
+      { ...base, table: 'cases', recordId: 'bad', operation: 'update', payload: { id: 'bad', v: 2 } },
+      { ...base, table: 'cases', recordId: 'good', payload: { id: 'good' } },
+    ])
+
+    await drainQueue()
+
+    const remaining = await db.sync_queue.orderBy('id').toArray()
+    expect(remaining.map((r) => r.recordId)).toEqual(['bad', 'bad'])
+    expect(remaining[0].attempts).toBe(1)
+    expect(remaining[0].lastError).toContain('facility')
+    // 'bad' insert attempted, its update skipped, 'good' still synced
+    expect(upsertMock).toHaveBeenCalledTimes(2)
+    expect(upsertMock).toHaveBeenLastCalledWith({ id: 'good' })
+  })
 })

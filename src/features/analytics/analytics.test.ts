@@ -76,4 +76,27 @@ describe('computeAnalytics', () => {
     expect(a.outcomes.avgLengthOfStay).toBe(4)
     expect(a.comorbidities).toEqual([{ label: 'GDM', count: 1 }])
   })
+
+  it('summarises referrals, urgency and family planning', () => {
+    const a = computeAnalytics(
+      {
+        cases: [
+          c({ status: 'referred', referred_to: 'District Hospital', referral_reason: 'Needs NICU care', referral_outcome: 'delivered' }),
+          c({ status: 'referred', referred_to: 'district hospital', referral_reason: 'Needs NICU care' }),
+          c({ urgency: 'emergency', family_planning: 'ppiucd' }),
+          c({ urgency: 'elective', family_planning: 'none' }),
+        ],
+        entries: [],
+        opd: [],
+        visits: [],
+      },
+      noFilter,
+    )
+    expect(a.totals.referred).toBe(2)
+    expect(a.referrals).toMatchObject({ total: 2, pending: 1 })
+    expect(a.referrals.byCentre).toEqual([{ label: 'District Hospital', count: 2 }])
+    expect(a.referrals.byOutcome.map((o) => o.label).sort()).toEqual(['Delivered', 'Outcome pending'])
+    expect(a.urgency.map((u) => u.count)).toEqual([1, 1])
+    expect(a.familyPlanning.find((f) => f.label === 'PPIUCD')?.count).toBe(1)
+  })
 })

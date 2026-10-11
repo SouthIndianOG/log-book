@@ -1,6 +1,7 @@
 import { daysBetween } from '../../lib/date'
 import type { Case, CaseEntry, HospitalVisit, OpdEntry } from '../../lib/db/types'
 import { NO_FACILITY, facilityKey } from '../payments/statement'
+import { isReferralPending, referralOutcomeLabel } from '../../lib/db/referral'
 
 export interface AnalyticsInput {
   cases: Case[]
@@ -32,14 +33,23 @@ export interface FacilityStats {
 }
 
 export interface Analytics {
-  totals: { cases: number; opd: number; discharged: number }
+  totals: { cases: number; opd: number; discharged: number; referred: number }
   procedureMix: CountItem[]
   roleMix: CountItem[]
   monthly: { month: string; cases: number; opd: number }[]
   facilities: FacilityStats[]
   ageBands: CountItem[]
+  urgency: CountItem[]
+  familyPlanning: CountItem[]
   comorbidities: CountItem[]
   obstetric: { parity: CountItem[]; previousDelivery: CountItem[] }
+  referrals: {
+    total: number
+    pending: number
+    byCentre: CountItem[]
+    byReason: CountItem[]
+    byOutcome: CountItem[]
+  }
   outcomes: {
     complicationsByProcedure: { label: string; cases: number; withComplication: number }[]
     casesWithComplication: number
@@ -129,7 +139,11 @@ export function computeAnalytics(input: AnalyticsInput, filters: AnalyticsFilter
     row.cases += 1
     if (c.fee != null) addMoney(row, c.fee, c.fee_status === 'paid')
   }
-  for (const o of opd) facilityRow(o.facility).opd += 1
+  for (const o of opd) {
+    const row = facilityRow(o.facility)
+    row.opd += 1
+    if (o.fee != null) addMoney(row, o.fee, o.fee_status === 'paid')
+  }
   for (const v of visits) addMoney(facilityRow(v.hospital), v.amount, v.payment_status === 'paid')
   const facilities = Array.from(facilityMap.values()).sort(
     (a, b) => b.cases + b.opd - (a.cases + a.opd) || b.billed - a.billed,
@@ -143,6 +157,17 @@ export function computeAnalytics(input: AnalyticsInput, filters: AnalyticsFilter
   const unknownAge = cases.filter((c) => c.patient_age == null).length
   if (unknownAge > 0) ageBands.push({ label: 'Not recorded', count: unknownAge })
 
+  const urgency: CountItem[] = [
+    { label: 'Emergency', count: cases.filter((c) => c.urgency === 'emergency').length },
+    { label: 'Elective', count: cases.filter((c) => c.urgency === 'elective').length },
+  ]
+  const familyPlanning: CountItem[] = [
+    { label: 'No family planning', count: cases.filter((c) => c.family_planning === 'none').length },
+    { label: 'PPIUCD', count: cases.filter((c) => c.family_planning === 'ppiucd').length },
+    { label: 'Sterilisation', count: cases.filter((c) => c.family_planning === 'sterilisation').length },
+    { label: 'Other', count: cases.filter((c) => c.family_planning === 'other').length },
+  ]
+
   const comorbidities = countLabels(cases.flatMap((c) => c.comorbidities ?? []), 10)
 
   const parity: CountItem[] = [
@@ -154,6 +179,18 @@ export function computeAnalytics(input: AnalyticsInput, filters: AnalyticsFilter
     { label: 'Previous VD', count: cases.filter((c) => c.oi_prev_delivery === 'prev_vd').length },
     { label: 'No previous delivery', count: cases.filter((c) => c.oi_prev_delivery === 'none').length },
   ]
+
+  // Referrals to higher centres
+  const referredCases = cases.filter((c) => c.status === 'referred')
+  const referrals = {
+    total: referredCases.length,
+    pending: referredCases.filter(isReferralPending).length,
+    byCentre: countLabels(referredCases.map((c) => c.referred_to ?? ''), 8),
+    byReason: countLabels(referredCases.map((c) => c.referral_reason ?? ''), 8),
+    byOutcome: countLabels(
+      referredCases.map((c) => (c.referral_outcome ? referralOutcomeLabel(c.referral_outcome) : 'Outcome pending')),
+    ),
+  }
 
   // Outcomes
   const complicatedCaseIds = new Set(
@@ -188,14 +225,18 @@ export function computeAnalytics(input: AnalyticsInput, filters: AnalyticsFilter
       cases: cases.length,
       opd: opd.length,
       discharged: cases.filter((c) => c.status === 'discharged').length,
+      referred: referredCases.length,
     },
     procedureMix,
     roleMix,
     monthly,
     facilities,
     ageBands,
+    urgency,
+    familyPlanning,
     comorbidities,
     obstetric: { parity, previousDelivery },
+    referrals,
     outcomes: {
       complicationsByProcedure,
       casesWithComplication: complicatedCaseIds.size,

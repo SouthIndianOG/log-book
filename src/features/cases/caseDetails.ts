@@ -1,6 +1,9 @@
 import { todayISO } from '../../lib/date'
 import { normaliseFacility } from '../../lib/db/autocomplete'
-import type { Case, PaymentStatus, PrevDelivery } from '../../lib/db/types'
+import type { Case, FamilyPlanning, PaymentStatus, PrevDelivery, Urgency } from '../../lib/db/types'
+
+/** Pre-selected on new cases and OPD entries (most work is done here). */
+export const DEFAULT_FACILITY = 'GH Hadagali'
 
 const LAST_FACILITY_KEY = 'last_facility'
 
@@ -29,19 +32,23 @@ export interface CaseDetailsValue {
   living: string
   prevDelivery: PrevDelivery | null
   ga: string
+  urgency: Urgency | null
+  familyPlanning: FamilyPlanning | null
   fee: string
   feeStatus: PaymentStatus
 }
 
 export function emptyCaseDetails(): CaseDetailsValue {
   return {
-    facility: getLastFacility(),
+    facility: DEFAULT_FACILITY,
     comorbidities: [],
     gravida: '',
     parity: '',
     living: '',
     prevDelivery: null,
     ga: '',
+    urgency: null,
+    familyPlanning: null,
     fee: '',
     feeStatus: 'unpaid',
   }
@@ -56,6 +63,8 @@ export function caseDetailsFromCase(c: Case): CaseDetailsValue {
     living: c.oi_living != null ? String(c.oi_living) : '',
     prevDelivery: c.oi_prev_delivery ?? null,
     ga: c.oi_ga ?? '',
+    urgency: c.urgency ?? null,
+    familyPlanning: c.family_planning ?? null,
     fee: c.fee != null ? String(c.fee) : '',
     feeStatus: c.fee_status ?? 'unpaid',
   }
@@ -81,6 +90,8 @@ export function caseDetailsToFields(
     oi_living: toInt(v.living),
     oi_prev_delivery: v.prevDelivery,
     oi_ga: v.ga.trim() || null,
+    urgency: v.urgency,
+    family_planning: v.familyPlanning,
     fee: hasFee ? feeNum : null,
     fee_status: hasFee ? v.feeStatus : null,
     fee_paid_date: hasFee && v.feeStatus === 'paid' ? (existing?.fee_paid_date ?? todayISO()) : null,

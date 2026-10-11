@@ -4,7 +4,7 @@ import {
   getAutocompleteFacilities,
   toTitleCase,
 } from '../../lib/db/autocomplete'
-import type { PrevDelivery } from '../../lib/db/types'
+import type { FamilyPlanning, PrevDelivery, Urgency } from '../../lib/db/types'
 import type { CaseDetailsValue } from './caseDetails'
 
 const INPUT_CLASS = 'w-full rounded-lg border border-neutral-300 px-3 py-2 text-base'
@@ -14,6 +14,52 @@ const PREV_DELIVERY_OPTIONS: { value: PrevDelivery; label: string }[] = [
   { value: 'prev_vd', label: 'Prev VD' },
   { value: 'prev_cs', label: 'Prev CS' },
 ]
+
+const URGENCY_OPTIONS: { value: Urgency; label: string }[] = [
+  { value: 'emergency', label: 'Emergency' },
+  { value: 'elective', label: 'Elective' },
+]
+
+const FAMILY_PLANNING_OPTIONS: { value: FamilyPlanning; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'ppiucd', label: 'PPIUCD' },
+  { value: 'sterilisation', label: 'Sterilisation' },
+  { value: 'other', label: 'Other' },
+]
+
+function ChipRow<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  options: { value: T; label: string }[]
+  value: T | null
+  onChange: (next: T | null) => void
+}) {
+  return (
+    <div>
+      <span className="block text-sm text-neutral-600 mb-1">{label}</span>
+      <div className="flex gap-2">
+        {options.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => onChange(value === opt.value ? null : opt.value)}
+            className={`flex-1 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+              value === opt.value
+                ? 'bg-neutral-900 text-white border-neutral-900'
+                : 'bg-white text-neutral-600 border-neutral-300'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export function CaseDetailsFields({
   idPrefix,
@@ -36,6 +82,20 @@ export function CaseDetailsFields({
         loadSuggestions={getAutocompleteFacilities}
         value={value.facility}
         onChange={(v) => set('facility', v)}
+      />
+
+      <ChipRow
+        label="Urgency (surgery)"
+        options={URGENCY_OPTIONS}
+        value={value.urgency}
+        onChange={(v) => set('urgency', v)}
+      />
+
+      <ChipRow
+        label="Family planning"
+        options={FAMILY_PLANNING_OPTIONS}
+        value={value.familyPlanning}
+        onChange={(v) => set('familyPlanning', v)}
       />
 
       <ChipAutocomplete

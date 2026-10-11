@@ -144,6 +144,40 @@ export async function getAutocompleteComorbidities(query = ''): Promise<string[]
   return buildAutocomplete(SEED_COMORBIDITIES, values, query)
 }
 
+export const SEED_REFERRAL_REASONS = [
+  'Needs ICU care',
+  'Needs NICU care',
+  'Needs blood / blood products',
+  'Needs specialist care',
+  'Complicated case',
+  'Patient request',
+]
+
+/** Higher centres cases were referred to before (no curated list - it grows from use). */
+export async function getAutocompleteReferralCentres(query = ''): Promise<string[]> {
+  const cases = await db.cases.toArray()
+  return buildAutocomplete([], cases.map((c) => c.referred_to ?? ''), query, normaliseFacility)
+}
+
+export async function getAutocompleteReferralReasons(query = ''): Promise<string[]> {
+  const cases = await db.cases.toArray()
+  return buildAutocomplete(SEED_REFERRAL_REASONS, cases.map((c) => c.referral_reason ?? ''), query)
+}
+
+/**
+ * Maps a typed procedure to one stored spelling: the curated seed spelling
+ * when it matches case-insensitively ("lscs" -> "LSCS"), else title-case.
+ */
+export function canonicalProcedure(value: string): string {
+  const trimmed = value.trim().replace(/\s+/g, ' ')
+  if (!trimmed) return ''
+  const lower = trimmed.toLowerCase()
+  const seed = Object.values(SEED_PROCEDURES)
+    .flat()
+    .find((s) => s.toLowerCase() === lower)
+  return seed ?? toTitleCase(trimmed)
+}
+
 /**
  * Merges seeded procedure list with case-insensitive unique entries from local DB `cases.procedure`.
  */

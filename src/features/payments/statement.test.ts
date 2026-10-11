@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildLines, monthlyStatements } from './statement'
-import type { Case, HospitalVisit } from '../../lib/db/types'
+import type { Case, HospitalVisit, OpdEntry } from '../../lib/db/types'
 
 const base = { user_id: 'u', updated_at: '', created_at: '' }
 
@@ -51,5 +51,23 @@ describe('monthlyStatements', () => {
     const statements = monthlyStatements(lines, '2026-03')
     expect(statements).toHaveLength(1)
     expect(statements[0]).toMatchObject({ facility: 'No facility', billed: 1500 })
+  })
+
+  it('adds OPD log entries that have a fee, alongside visits and cases', () => {
+    const opd: OpdEntry = {
+      ...base,
+      id: 'o1',
+      procedure_type: 'usg',
+      patient_name: 'C',
+      entry_date: '2026-03-15',
+      facility: 'Sai Hospital',
+      fee: 400,
+      fee_status: 'paid',
+    }
+    const noFee: OpdEntry = { ...opd, id: 'o2', fee: null }
+    const lines = buildLines([visit({ amount: 100 })], [], [opd, noFee])
+    const [sai] = monthlyStatements(lines, '2026-03')
+    expect(sai).toMatchObject({ opdCount: 2, procedureCount: 0, billed: 500, paid: 400, outstanding: 100 })
+    expect(sai.lines.find((l) => l.source === 'opd_log')?.service).toBe('USG')
   })
 })

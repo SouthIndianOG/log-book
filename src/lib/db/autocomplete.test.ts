@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildAutocomplete, normaliseFacility, SEED_FACILITIES } from './autocomplete'
+import { buildAutocomplete, canonicalProcedure, normaliseFacility, SEED_FACILITIES } from './autocomplete'
 
 describe('buildAutocomplete', () => {
   it('includes seeds, dedupes DB values case-insensitively, and floats frequently used values up', () => {
@@ -24,5 +24,17 @@ describe('normaliseFacility', () => {
     expect(normaliseFacility('gh hadagali')).toBe('GH Hadagali')
     expect(normaliseFacility('  new   clinic ')).toBe('New Clinic')
     expect(normaliseFacility('   ')).toBe('')
+  })
+})
+
+describe('canonicalProcedure', () => {
+  it('maps case variants to the curated seed spelling', () => {
+    expect(canonicalProcedure('lscs')).toBe('LSCS')
+    expect(canonicalProcedure('instrumental delivery (vacuum)')).toBe('Instrumental delivery (Vacuum)')
+  })
+
+  it('title-cases anything that is not a seed', () => {
+    expect(canonicalProcedure('  wertheim   hysterectomy ')).toBe('Wertheim Hysterectomy')
+    expect(canonicalProcedure('  ')).toBe('')
   })
 })

@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../lib/db/schema'
-import type { OpdEntry, SurgicalRole } from '../../lib/db/types'
+import type { FamilyPlanning, OpdEntry, SurgicalRole, Urgency } from '../../lib/db/types'
+import { referralOutcomeLabel } from '../../lib/db/referral'
 import { formatObstetricIndex } from '../../lib/db/obstetricIndex'
 import { assignSerials, procedureKey } from './serials'
 
@@ -22,6 +23,8 @@ export interface ExportRow {
   facility: string
   comorbidities: string
   obstetricIndex: string
+  urgency: Urgency | ''
+  familyPlanning: FamilyPlanning | ''
 }
 
 export interface ExportFilters {
@@ -115,18 +118,30 @@ export function useExportRows(userId: string, filters: ExportFilters): ExportRow
         procedure: c.procedure ?? '',
         role: c.role ?? 'performed',
         fellowshipTag: c.fellowship_tag ?? '',
-        findingsOutcome: [
-          c.discharge_condition ? `Discharged (${c.discharge_condition})` : c.status,
-          c.discharge_outcome,
-          c.discharge_followup ? `Followup: ${c.discharge_followup}` : null,
-        ]
-          .filter(Boolean)
-          .join(' — '),
+        findingsOutcome:
+          c.status === 'referred'
+            ? [
+                `Referred to ${c.referred_to || 'higher centre'}`,
+                c.referral_reason ? `Reason: ${c.referral_reason}` : null,
+                c.referral_outcome ? `Outcome: ${referralOutcomeLabel(c.referral_outcome)}` : 'Outcome pending',
+                c.referral_outcome_notes,
+              ]
+                .filter(Boolean)
+                .join(' — ')
+            : [
+                c.discharge_condition ? `Discharged (${c.discharge_condition})` : c.status,
+                c.discharge_outcome,
+                c.discharge_followup ? `Followup: ${c.discharge_followup}` : null,
+              ]
+                .filter(Boolean)
+                .join(' — '),
         complications: '',
         hpeStatus: c.hpe_status === 'pending' ? 'Pending' : c.hpe_status === 'received' ? c.hpe_notes || 'Received' : 'N/A',
         facility: c.facility ?? '',
         comorbidities: (c.comorbidities ?? []).join('; '),
         obstetricIndex: formatObstetricIndex(c),
+        urgency: c.urgency ?? '',
+        familyPlanning: c.family_planning ?? '',
       })
     }
 
@@ -148,6 +163,8 @@ export function useExportRows(userId: string, filters: ExportFilters): ExportRow
         facility: entry.facility ?? '',
         comorbidities: '',
         obstetricIndex: '',
+        urgency: '',
+        familyPlanning: '',
       })
     }
 

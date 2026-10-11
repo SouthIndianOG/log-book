@@ -1,8 +1,13 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../../lib/db/schema'
+import { todayISO } from '../../lib/date'
+import { facilityKey, NO_FACILITY } from '../payments/statement'
+import { opdTallies } from './tallies'
 import { useOpdActionItems } from './useOpdActionItems'
 import { OpdEntryForm } from './OpdEntryForm'
 import { OpdActionItemsSheet } from './OpdActionItemsSheet'
-import type { OpdProcedureType } from '../../lib/db/types'
+import type { OpdEntry, OpdProcedureType } from '../../lib/db/types'
 
 const TYPES: { type: OpdProcedureType; label: string; icon: string }[] = [
   { type: 'usg', label: 'USG', icon: '👶' },
@@ -13,6 +18,17 @@ const TYPES: { type: OpdProcedureType; label: string; icon: string }[] = [
   { type: 'other', label: 'Other', icon: '🩺' },
 ]
 
+const TYPE_LABELS: Record<OpdProcedureType, string> = {
+  usg: 'USG',
+  mtp: 'MTP',
+  contraception: 'Contraception',
+  gdm: 'GDM',
+  ectopic_hcg: 'Ectopic hCG',
+  other: 'Other',
+}
+
+const PAGE_SIZE = 30
+
 const LAST_USED_KEY = 'opd_last_used_type'
 
 export function OpdHome({ userId }: { userId: string }) {
@@ -22,6 +38,26 @@ export function OpdHome({ userId }: { userId: string }) {
   const [activeType, setActiveType] = useState<OpdProcedureType | null>(null)
   const [prefill, setPrefill] = useState<{ patientName: string; procedureType: OpdProcedureType } | null>(null)
   const [showActionItems, setShowActionItems] = useState(false)
+  const [editing, setEditing] = useState<OpdEntry | null>(null)
+  const [facilityFilter, setFacilityFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [shown, setShown] = useState(PAGE_SIZE)
+
+  const entries = useLiveQuery(() => db.opd_entries.where('user_id').equals(userId).toArray(), [userId])
+  const today = todayISO()
+  const tallies = useMemo(() => opdTallies(entries ?? [], today, facilityFilter), [entries, today, facilityFilter])
+  const facilityOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const e of entries ?? []) map.set(facilityKey(e.facility), e.facility?.trim() || NO_FACILITY)
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]))
+  }, [entries])
+  const listed = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return (entries ?? [])
+      .filter((e) => (!facilityFilter || facilityKey(e.facility) === facilityFilter))
+      .filter((e) => !q || e.patient_name.toLowerCase().includes(q) || (e.patient_ref ?? '').toLowerCase().includes(q))
+      .sort((a, b) => (a.entry_date === b.entry_date ? (a.created_at < b.created_at ? 1 : -1) : a.entry_date < b.entry_date ? 1 : -1))
+  }, [entries, facilityFilter, search])
 
   const actionItemsSummary = useOpdActionItems(userId)
 
@@ -82,6 +118,121 @@ export function OpdHome({ userId }: { userId: string }) {
           </button>
         ))}
       </div>
+
+      {/* Counts */}
+      <section className="mt-6">
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-sm font-semibold text-neutral-900">Counts</h2>
+          <select
+            id="opd-facility-filter"
+            name="facilityFilter"
+            aria-label="Filter by facility"
+            value={facilityFilter}
+            onChange={(e) => {
+              setFacilityFilter(e.target.value)
+              setShown(PAGE_SIZE)
+            }}
+            className="rounded-lg border border-neutral-300 px-2 py-1 text-xs bg-white"
+          >
+            <option value="">All facilities</option>
+            {facilityOptions.map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="border border-neutral-200 rounded-lg overflow-hidden">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-neutral-100 text-neutral-700 font-semibold">
+                <th className="px-3 py-1.5 text-left">Type</th>
+                <th className="px-3 py-1.5 text-right">Today</th>
+                <th className="px-3 py-1.5 text-right">This month</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-100">
+              {TYPES.map(({ type, label }) => (
+                <tr key={type}>
+                  <td className="px-3 py-1.5 text-neutral-800">{label}</td>
+                  <td className="px-3 py-1.5 text-right">{tallies.today[type]}</td>
+                  <td className="px-3 py-1.5 text-right">{tallies.month[type]}</td>
+                </tr>
+              ))}
+              <tr className="bg-neutral-50 font-semibold text-neutral-900">
+                <td className="px-3 py-1.5">Total</td>
+                <td className="px-3 py-1.5 text-right">{tallies.todayTotal}</td>
+                <td className="px-3 py-1.5 text-right">{tallies.monthTotal}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Past entries */}
+      <section className="mt-6 pb-8">
+        <h2 className="text-sm font-semibold text-neutral-900 mb-2">Past entries</h2>
+        <input
+          name="opdSearch"
+          aria-label="Search OPD entries by patient"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value)
+            setShown(PAGE_SIZE)
+          }}
+          placeholder="Search patient name or OPD no."
+          className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm mb-2"
+        />
+        <ul className="border border-neutral-200 rounded-lg divide-y divide-neutral-100">
+          {listed.slice(0, shown).map((e) => (
+            <li key={e.id}>
+              <button
+                type="button"
+                onClick={() => setEditing(e)}
+                className="w-full text-left px-3 py-2 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm text-neutral-900 truncate">{e.patient_name}</p>
+                  <p className="text-xs text-neutral-500 truncate">
+                    {e.entry_date} · {TYPE_LABELS[e.procedure_type]}
+                    {e.facility ? ` · ${e.facility}` : ''}
+                  </p>
+                </div>
+                <div className="text-right shrink-0 text-[11px]">
+                  {e.hpe_status === 'pending' && <p className="text-amber-700">HPE pending</p>}
+                  {e.fee != null && (
+                    <p className={e.fee_status === 'paid' ? 'text-green-700' : 'text-amber-700'}>
+                      ₹{e.fee} {e.fee_status === 'paid' ? 'paid' : 'due'}
+                    </p>
+                  )}
+                </div>
+              </button>
+            </li>
+          ))}
+          {entries && listed.length === 0 && (
+            <li className="px-3 py-6 text-sm text-neutral-500 text-center">No OPD entries found.</li>
+          )}
+        </ul>
+        {listed.length > shown && (
+          <button
+            type="button"
+            onClick={() => setShown((n) => n + PAGE_SIZE)}
+            className="mt-2 w-full text-xs text-neutral-600 underline"
+          >
+            Show more ({listed.length - shown} left)
+          </button>
+        )}
+      </section>
+
+      {editing && (
+        <OpdEntryForm
+          userId={userId}
+          entry={editing}
+          procedureType={editing.procedure_type}
+          onClose={() => setEditing(null)}
+          onSaved={() => setEditing(null)}
+        />
+      )}
 
       {activeType && (
         <OpdEntryForm

@@ -1,14 +1,14 @@
-import { useState, useEffect, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { BottomSheet } from '../../components/BottomSheet'
 import { createRecord } from '../../lib/sync/outbox'
 import { todayISO } from '../../lib/date'
 import type { SurgicalRole } from '../../lib/db/types'
-import { getAutocompleteProcedures, SEED_PROCEDURES, toTitleCase } from '../../lib/db/autocomplete'
+import { Autocomplete } from '../../components/Autocomplete'
+import { canonicalProcedure, getAutocompleteProcedures, SEED_PROCEDURES, toTitleCase } from '../../lib/db/autocomplete'
 import { CaseDetailsFields } from './CaseDetailsFields'
 import {
   caseDetailsToFields,
   emptyCaseDetails,
-  rememberFacility,
   type CaseDetailsValue,
 } from './caseDetails'
 
@@ -23,21 +23,14 @@ export function NewCaseSheet({ userId, onClose }: { userId: string; onClose: () 
   const [fellowshipTag, setFellowshipTag] = useState('')
   const [details, setDetails] = useState<CaseDetailsValue>(emptyCaseDetails)
   const [saving, setSaving] = useState(false)
-  const [suggestions, setSuggestions] = useState<string[]>([])
-  const [showSuggestions, setShowSuggestions] = useState(false)
-
-  useEffect(() => {
-    void getAutocompleteProcedures(procedure).then(setSuggestions)
-  }, [procedure])
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
     const now = new Date().toISOString()
-    const formattedProcedure = procedure.trim() ? toTitleCase(procedure) : null
+    const formattedProcedure = procedure.trim() ? canonicalProcedure(procedure) : null
     const formattedDiagnosis = diagnosis.trim() ? toTitleCase(diagnosis) : null
     const detailFields = caseDetailsToFields(details)
-    rememberFacility(detailFields.facility ?? '')
 
     await createRecord('cases', {
       id: crypto.randomUUID(),
@@ -131,56 +124,14 @@ export function NewCaseSheet({ userId, onClose }: { userId: string; onClose: () 
           />
         </div>
 
-        <div className="relative">
-          <label htmlFor="new-case-procedure" className="block text-sm text-neutral-600 mb-1">
-            Procedure
-          </label>
-          <input
-            id="new-case-procedure"
-            name="procedure"
-            value={procedure}
-            onFocus={() => setShowSuggestions(true)}
-            onChange={(e) => {
-              setProcedure(e.target.value)
-              setShowSuggestions(true)
-            }}
-            className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-base"
-            placeholder="Search or select procedure..."
-          />
-
-          {showSuggestions && (
-            <div className="absolute z-50 left-0 right-0 top-full mt-1 max-h-56 overflow-y-auto bg-white border border-neutral-200 rounded-lg shadow-lg py-1">
-              <div className="px-2 py-1 text-xs font-semibold text-neutral-400 uppercase tracking-wider">
-                Common Procedures
-              </div>
-              {suggestions.length > 0 ? (
-                suggestions.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => {
-                      setProcedure(item)
-                      setShowSuggestions(false)
-                    }}
-                    className="w-full text-left px-3 py-1.5 text-sm hover:bg-neutral-100 transition-colors"
-                  >
-                    {item}
-                  </button>
-                ))
-              ) : (
-                <div className="px-3 py-2 text-sm text-neutral-500">Press enter to use "{procedure}"</div>
-              )}
-              <div className="border-t border-neutral-100 my-1" />
-              <button
-                type="button"
-                onClick={() => setShowSuggestions(false)}
-                className="w-full text-center py-1 text-xs text-neutral-500 font-medium bg-neutral-50"
-              >
-                Close suggestions
-              </button>
-            </div>
-          )}
-        </div>
+        <Autocomplete
+          id="new-case-procedure"
+          label="Procedure"
+          placeholder="Search or select procedure..."
+          loadSuggestions={getAutocompleteProcedures}
+          value={procedure}
+          onChange={setProcedure}
+        />
 
         {/* Procedure Seed Quick Pickers */}
         <div className="space-y-1.5 pt-1">

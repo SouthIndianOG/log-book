@@ -1,5 +1,11 @@
+/** YYYY-MM-DD of a Date in the device's local timezone (IST on the phone), not UTC. */
+export function localDateISO(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
 export function todayISO(): string {
-  return new Date().toISOString().slice(0, 10)
+  return localDateISO(new Date())
 }
 
 export function addDaysISO(baseISODate: string, days: number): string {

@@ -32,10 +32,15 @@ function monthLabel(month: string): string {
 }
 
 async function setLinePaid(line: PaymentLine, paid: boolean, paidDate: string) {
-  if (line.source === 'opd') {
+  if (line.source === 'visit') {
     await updateRecord('hospital_visits', line.id, {
       payment_status: paid ? 'paid' : 'unpaid',
       paid_date: paid ? paidDate : null,
+    })
+  } else if (line.source === 'opd_log') {
+    await updateRecord('opd_entries', line.id, {
+      fee_status: paid ? 'paid' : 'unpaid',
+      fee_paid_date: paid ? paidDate : null,
     })
   } else {
     await updateRecord('cases', line.id, {
@@ -48,7 +53,7 @@ async function setLinePaid(line: PaymentLine, paid: boolean, paidDate: string) {
 type SheetState =
   | { type: 'add' }
   | { type: 'edit-visit'; visit: HospitalVisit }
-  | { type: 'case-line'; line: PaymentLine }
+  | { type: 'linked-line'; line: PaymentLine }
   | null
 
 export function PaymentsHome({ userId }: { userId: string }) {
@@ -57,11 +62,12 @@ export function PaymentsHome({ userId }: { userId: string }) {
   const [sheet, setSheet] = useState<SheetState>(null)
 
   const lines = useLiveQuery(async () => {
-    const [visits, cases] = await Promise.all([
+    const [visits, cases, opdEntries] = await Promise.all([
       db.hospital_visits.where('user_id').equals(userId).toArray(),
       db.cases.where('user_id').equals(userId).toArray(),
+      db.opd_entries.where('user_id').equals(userId).toArray(),
     ])
-    return buildLines(visits, cases)
+    return buildLines(visits, cases, opdEntries)
   }, [userId])
 
   const statements = monthlyStatements(lines ?? [], month)
@@ -82,11 +88,11 @@ export function PaymentsHome({ userId }: { userId: string }) {
   }
 
   async function openLine(line: PaymentLine) {
-    if (line.source === 'opd') {
+    if (line.source === 'visit') {
       const visit = await db.hospital_visits.get(line.id)
       if (visit) setSheet({ type: 'edit-visit', visit })
     } else {
-      setSheet({ type: 'case-line', line })
+      setSheet({ type: 'linked-line', line })
     }
   }
 
@@ -168,10 +174,10 @@ export function PaymentsHome({ userId }: { userId: string }) {
                               {l.patient}{' '}
                               <span
                                 className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                                  l.source === 'opd' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+                                  l.source !== 'case' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
                                 }`}
                               >
-                                {l.source === 'opd' ? 'OPD' : 'Procedure'}
+                                {l.source === 'case' ? 'Procedure' : 'OPD'}
                               </span>
                             </p>
                             <p className="text-xs text-neutral-500 truncate">
@@ -236,14 +242,16 @@ export function PaymentsHome({ userId }: { userId: string }) {
       {sheet?.type === 'edit-visit' && (
         <VisitSheet userId={userId} visit={sheet.visit} onClose={() => setSheet(null)} />
       )}
-      {sheet?.type === 'case-line' && (
+      {sheet?.type === 'linked-line' && (
         <BottomSheet onClose={() => setSheet(null)}>
           <h2 className="text-base font-medium text-neutral-900">{sheet.line.patient}</h2>
           <p className="text-sm text-neutral-500 mb-4">
             {sheet.line.service} · {sheet.line.date} · {formatRupees(sheet.line.amount)}
           </p>
           <p className="text-xs text-neutral-500 mb-3">
-            This fee comes from a ward case. Edit the amount from the case on the Ward tab.
+            {sheet.line.source === 'case'
+              ? 'This fee comes from a ward case. Edit the amount from the case on the Ward tab.'
+              : 'This fee comes from an OPD log entry. Edit the amount from that entry on the OPD tab.'}
           </p>
           <button
             type="button"

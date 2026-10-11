@@ -31,23 +31,48 @@ async function applyItem(item: SyncQueueItem) {
 
 let draining = false
 
+// Supabase/PostgREST rejections carry a `code`; a dropped connection or
+// offline fetch does not. Only the latter should stop the whole drain.
+function isServerRejection(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code
+  return typeof code === 'string' && code.length > 0
+}
+
 export async function drainQueue(): Promise<void> {
   if (draining) return
   draining = true
   try {
+    let lastSeenId = 0
     for (;;) {
-      const next = await db.sync_queue.orderBy('id').first()
-      if (!next) break
-      try {
-        await applyItem(next)
-        await db.sync_queue.delete(next.id!)
-      } catch (err) {
-        await db.sync_queue.update(next.id!, {
-          attempts: next.attempts + 1,
-          lastError: err instanceof Error ? err.message : String(err),
-        })
-        break
+      const items = await db.sync_queue.where('id').above(lastSeenId).sortBy('id')
+      if (items.length === 0) break
+
+      // Records whose write was rejected this pass. Later writes to the same
+      // record are held back to keep their order, but writes to other records
+      // keep flowing — one bad row must not freeze the whole queue.
+      const blocked = new Set<string>()
+      let offline = false
+
+      for (const item of items) {
+        lastSeenId = item.id!
+        const key = `${item.table}:${item.recordId}`
+        if (blocked.has(key)) continue
+        try {
+          await applyItem(item)
+          await db.sync_queue.delete(item.id!)
+        } catch (err) {
+          await db.sync_queue.update(item.id!, {
+            attempts: item.attempts + 1,
+            lastError: err instanceof Error ? err.message : String((err as { message?: unknown })?.message ?? err),
+          })
+          if (!isServerRejection(err)) {
+            offline = true
+            break
+          }
+          blocked.add(key)
+        }
       }
+      if (offline) break
     }
   } finally {
     draining = false
