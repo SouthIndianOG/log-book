@@ -1,8 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../lib/db/schema'
 import type { OpdEntry, SurgicalRole } from '../../lib/db/types'
+import { formatObstetricIndex } from '../../lib/db/obstetricIndex'
+import { assignSerials, procedureKey } from './serials'
 
 export interface ExportRow {
+  rowNo: number
+  procedureNo: number | null
   date: string
   mode: 'Inpatient' | 'OPD'
   patientRef: string
@@ -15,6 +19,9 @@ export interface ExportRow {
   findingsOutcome: string
   complications: string
   hpeStatus: string
+  facility: string
+  comorbidities: string
+  obstetricIndex: string
 }
 
 export interface ExportFilters {
@@ -24,7 +31,12 @@ export interface ExportFilters {
   role: 'all' | SurgicalRole
   procedureQuery: string
   fellowshipTag: string
+  facility: string
+  /** Exact procedure (case-insensitive), set by tapping the count summary. */
+  procedure: string
 }
+
+type RawRow = Omit<ExportRow, 'rowNo' | 'procedureNo'>
 
 const OPD_LABELS: Record<string, string> = {
   usg: 'USG',
@@ -87,73 +99,92 @@ function opdFindings(entry: OpdEntry): string {
 
 export function useExportRows(userId: string, filters: ExportFilters): ExportRow[] | undefined {
   return useLiveQuery(async () => {
-    const rows: ExportRow[] = []
+    const raw: RawRow[] = []
 
-    if (filters.caseType !== 'opd') {
-      const cases = await db.cases.where('user_id').equals(userId).toArray()
-
-      for (const c of cases) {
-        // If filtering by surgical role
-        if (filters.role !== 'all' && c.role !== filters.role) continue
-
-        rows.push({
-          date: c.admit_date,
-          mode: 'Inpatient',
-          patientRef: c.patient_ref ?? '',
-          patientName: c.patient_name,
-          patientAge: c.patient_age ? `${c.patient_age}` : '',
-          diagnosis: c.diagnosis ?? '',
-          procedure: c.procedure ?? '',
-          role: c.role ?? 'performed',
-          fellowshipTag: c.fellowship_tag ?? '',
-          findingsOutcome: [
-            c.discharge_condition ? `Discharged (${c.discharge_condition})` : c.status,
-            c.discharge_outcome,
-            c.discharge_followup ? `Followup: ${c.discharge_followup}` : null,
-          ]
-            .filter(Boolean)
-            .join(' — '),
-          complications: '',
-          hpeStatus: c.hpe_status === 'pending' ? 'Pending' : c.hpe_status === 'received' ? c.hpe_notes || 'Received' : 'N/A',
-        })
-      }
+    // Serials are assigned over the whole logbook, then filtered, so a row's
+    // number never changes when the filters do.
+    const cases = await db.cases.where('user_id').equals(userId).toArray()
+    for (const c of cases) {
+      raw.push({
+        date: c.admit_date,
+        mode: 'Inpatient',
+        patientRef: c.patient_ref ?? '',
+        patientName: c.patient_name,
+        patientAge: c.patient_age ? `${c.patient_age}` : '',
+        diagnosis: c.diagnosis ?? '',
+        procedure: c.procedure ?? '',
+        role: c.role ?? 'performed',
+        fellowshipTag: c.fellowship_tag ?? '',
+        findingsOutcome: [
+          c.discharge_condition ? `Discharged (${c.discharge_condition})` : c.status,
+          c.discharge_outcome,
+          c.discharge_followup ? `Followup: ${c.discharge_followup}` : null,
+        ]
+          .filter(Boolean)
+          .join(' — '),
+        complications: '',
+        hpeStatus: c.hpe_status === 'pending' ? 'Pending' : c.hpe_status === 'received' ? c.hpe_notes || 'Received' : 'N/A',
+        facility: c.facility ?? '',
+        comorbidities: (c.comorbidities ?? []).join('; '),
+        obstetricIndex: formatObstetricIndex(c),
+      })
     }
 
-    if (filters.caseType !== 'inpatient' && filters.role === 'all') {
-      const opdEntries = await db.opd_entries.where('user_id').equals(userId).toArray()
-      for (const entry of opdEntries) {
-        rows.push({
-          date: entry.entry_date,
-          mode: 'OPD',
-          patientRef: entry.patient_ref ?? '',
-          patientName: entry.patient_name,
-          patientAge: entry.patient_age ? `${entry.patient_age}` : '',
-          diagnosis: OPD_LABELS[entry.procedure_type] ?? entry.procedure_type,
-          procedure: entry.procedure_type === 'other' ? entry.other_description || 'Consult' : OPD_LABELS[entry.procedure_type],
-          role: 'n/a',
-          fellowshipTag: entry.fellowship_tag ?? '',
-          findingsOutcome: opdFindings(entry),
-          complications: entry.procedure_type === 'mtp' ? entry.mtp_complication ?? '' : '',
-          hpeStatus: entry.hpe_status === 'pending' ? 'Pending' : entry.hpe_status === 'received' ? entry.hpe_notes || 'Received' : 'N/A',
-        })
-      }
+    const opdEntries = await db.opd_entries.where('user_id').equals(userId).toArray()
+    for (const entry of opdEntries) {
+      raw.push({
+        date: entry.entry_date,
+        mode: 'OPD',
+        patientRef: entry.patient_ref ?? '',
+        patientName: entry.patient_name,
+        patientAge: entry.patient_age ? `${entry.patient_age}` : '',
+        diagnosis: OPD_LABELS[entry.procedure_type] ?? entry.procedure_type,
+        procedure: entry.procedure_type === 'other' ? entry.other_description || 'Consult' : OPD_LABELS[entry.procedure_type],
+        role: 'n/a',
+        fellowshipTag: entry.fellowship_tag ?? '',
+        findingsOutcome: opdFindings(entry),
+        complications: entry.procedure_type === 'mtp' ? entry.mtp_complication ?? '' : '',
+        hpeStatus: entry.hpe_status === 'pending' ? 'Pending' : entry.hpe_status === 'received' ? entry.hpe_notes || 'Received' : 'N/A',
+        facility: entry.facility ?? '',
+        comorbidities: '',
+        obstetricIndex: '',
+      })
     }
+
+    const numbered = assignSerials(raw)
 
     const procedureQuery = filters.procedureQuery.trim().toLowerCase()
     const fellowshipTag = filters.fellowshipTag.trim().toLowerCase()
+    const facility = filters.facility.trim().toLowerCase()
+    const exactProcedure = procedureKey(filters.procedure)
 
-    const filtered = rows.filter((r) => {
+    const filtered = numbered.filter((r) => {
+      if (filters.caseType === 'inpatient' && r.mode !== 'Inpatient') return false
+      if (filters.caseType === 'opd' && r.mode !== 'OPD') return false
+      if (filters.role !== 'all' && r.role !== filters.role) return false
       if (filters.from && r.date < filters.from) return false
       if (filters.to && r.date > filters.to) return false
       if (procedureQuery) {
         const combined = `${r.diagnosis} ${r.procedure}`.toLowerCase()
         if (!combined.includes(procedureQuery)) return false
       }
+      if (exactProcedure && procedureKey(r.procedure) !== exactProcedure) return false
       if (fellowshipTag && !r.fellowshipTag.toLowerCase().includes(fellowshipTag)) return false
+      if (facility && !r.facility.toLowerCase().includes(facility)) return false
       return true
     })
 
-    filtered.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+    filtered.sort((a, b) => b.rowNo - a.rowNo)
     return filtered
-  }, [userId, filters.from, filters.to, filters.caseType, filters.role, filters.procedureQuery, filters.fellowshipTag])
+  }, [
+    userId,
+    filters.from,
+    filters.to,
+    filters.caseType,
+    filters.role,
+    filters.procedureQuery,
+    filters.procedure,
+    filters.fellowshipTag,
+    filters.facility,
+  ])
 }

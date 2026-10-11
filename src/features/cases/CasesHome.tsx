@@ -3,13 +3,16 @@ import { useActiveCases } from './useActiveCases'
 import { QuickLogSheet } from './QuickLogSheet'
 import { DischargeSheet } from './DischargeSheet'
 import { NewCaseSheet } from './NewCaseSheet'
+import { EditCaseSheet } from './EditCaseSheet'
 import { RecallSheet } from './RecallSheet'
 import { formatRelativeTime } from '../../lib/date'
+import { formatObstetricIndex } from '../../lib/db/obstetricIndex'
 import type { Case } from '../../lib/db/types'
 
 type SheetState =
   | { type: 'quicklog'; case: Case; entryDate?: string }
   | { type: 'discharge'; case: Case }
+  | { type: 'edit'; case: Case }
   | { type: 'new' }
   | { type: 'recall' }
   | null
@@ -61,6 +64,17 @@ export function CasesHome({ userId }: { userId: string }) {
                     {row.case.diagnosis || row.case.procedure || ''}, POD{row.postOpDay}
                   </span>
                 </p>
+                {(row.case.facility || row.case.oi_prev_delivery || row.case.comorbidities?.length) && (
+                  <p className="text-xs text-neutral-500 truncate">
+                    {[
+                      row.case.facility,
+                      formatObstetricIndex(row.case),
+                      row.case.comorbidities?.join(', '),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
                 <p className="text-sm text-neutral-500">
                   last logged {formatRelativeTime(row.lastLoggedAt ?? undefined)}
                 </p>
@@ -110,11 +124,13 @@ export function CasesHome({ userId }: { userId: string }) {
           entryDate={sheet.entryDate}
           onClose={() => setSheet(null)}
           onDischarge={() => setSheet({ type: 'discharge', case: sheet.case })}
+          onEdit={() => setSheet({ type: 'edit', case: sheet.case })}
         />
       )}
       {sheet?.type === 'discharge' && (
         <DischargeSheet activeCase={sheet.case} onClose={() => setSheet(null)} />
       )}
+      {sheet?.type === 'edit' && <EditCaseSheet activeCase={sheet.case} onClose={() => setSheet(null)} />}
       {sheet?.type === 'new' && <NewCaseSheet userId={userId} onClose={() => setSheet(null)} />}
       {sheet?.type === 'recall' && (
         <RecallSheet

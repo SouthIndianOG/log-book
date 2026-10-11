@@ -25,6 +25,7 @@ afterEach(async () => {
   await db.cases.clear()
   await db.case_entries.clear()
   await db.opd_entries.clear()
+  await db.hospital_visits.clear()
   await db.sync_meta.clear()
   fromMock.mockClear()
 })
@@ -99,5 +100,34 @@ describe('pullRemoteChanges', () => {
 
     const stored = await db.cases.get('case-3')
     expect(stored?.patient_name).toBe('Local (fresh, unsynced edit)')
+  })
+
+  it('pulls hospital_visits (the payment tracker table)', async () => {
+    // Tables are pulled in PULLABLE_TABLES order: cases, case_entries, opd_entries, hospital_visits
+    orderMock
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: 'visit-1',
+            user_id: 'user-1',
+            hospital: 'Sai Hospital',
+            visit_date: '2026-03-10',
+            patient_name: 'Remote',
+            amount: 250,
+            payment_status: 'unpaid',
+            updated_at: '2026-03-10T00:00:00Z',
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValue({ data: [], error: null })
+
+    await pullRemoteChanges('user-1')
+
+    expect((await db.hospital_visits.get('visit-1'))?.amount).toBe(250)
+    expect((await db.sync_meta.get('hospital_visits'))?.lastSyncedAt).toBe('2026-03-10T00:00:00Z')
   })
 })

@@ -6,9 +6,19 @@ import { ensureComplicationTypesSeeded } from './lib/db/seed'
 import { CasesHome } from './features/cases/CasesHome'
 import { OpdHome } from './features/opd/OpdHome'
 import { ExportScreen } from './features/export/ExportScreen'
+import { PaymentsHome } from './features/payments/PaymentsHome'
+import { AnalyticsScreen } from './features/analytics/AnalyticsScreen'
 import { EnableNudgeBanner } from './features/push/EnableNudgeBanner'
 
-type Mode = 'cases' | 'opd' | 'export'
+type Mode = 'cases' | 'opd' | 'payments' | 'analytics' | 'export'
+
+const TABS: { mode: Mode; label: string }[] = [
+  { mode: 'cases', label: 'Ward' },
+  { mode: 'opd', label: 'OPD' },
+  { mode: 'payments', label: 'Pay' },
+  { mode: 'analytics', label: 'Stats' },
+  { mode: 'export', label: 'Export' },
+]
 
 function App() {
   const { session, loading } = useSession()
@@ -29,33 +39,18 @@ function App() {
   return (
     <div className="min-h-svh bg-white">
       <nav className="sticky top-0 z-40 bg-white border-b border-neutral-200 flex items-center">
-        <button
-          type="button"
-          onClick={() => setMode('cases')}
-          className={`flex-1 py-3 text-sm font-medium border-b-2 ${
-            mode === 'cases' ? 'text-neutral-900 border-neutral-900' : 'text-neutral-400 border-transparent'
-          }`}
-        >
-          Ward
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('opd')}
-          className={`flex-1 py-3 text-sm font-medium border-b-2 ${
-            mode === 'opd' ? 'text-neutral-900 border-neutral-900' : 'text-neutral-400 border-transparent'
-          }`}
-        >
-          OPD
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('export')}
-          className={`flex-1 py-3 text-sm font-medium border-b-2 ${
-            mode === 'export' ? 'text-neutral-900 border-neutral-900' : 'text-neutral-400 border-transparent'
-          }`}
-        >
-          Export
-        </button>
+        {TABS.map((tab) => (
+          <button
+            key={tab.mode}
+            type="button"
+            onClick={() => setMode(tab.mode)}
+            className={`flex-1 py-3 text-sm font-medium border-b-2 ${
+              mode === tab.mode ? 'text-neutral-900 border-neutral-900' : 'text-neutral-400 border-transparent'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
         <button
           type="button"
           onClick={() => supabase.auth.signOut()}
@@ -67,6 +62,8 @@ function App() {
       <EnableNudgeBanner userId={session.user.id} />
       {mode === 'cases' && <CasesHome userId={session.user.id} />}
       {mode === 'opd' && <OpdHome userId={session.user.id} />}
+      {mode === 'payments' && <PaymentsHome userId={session.user.id} />}
+      {mode === 'analytics' && <AnalyticsScreen userId={session.user.id} />}
       {mode === 'export' && <ExportScreen userId={session.user.id} />}
     </div>
   )

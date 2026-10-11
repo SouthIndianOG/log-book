@@ -4,6 +4,13 @@ import { createRecord } from '../../lib/sync/outbox'
 import { todayISO } from '../../lib/date'
 import type { SurgicalRole } from '../../lib/db/types'
 import { getAutocompleteProcedures, SEED_PROCEDURES, toTitleCase } from '../../lib/db/autocomplete'
+import { CaseDetailsFields } from './CaseDetailsFields'
+import {
+  caseDetailsToFields,
+  emptyCaseDetails,
+  rememberFacility,
+  type CaseDetailsValue,
+} from './caseDetails'
 
 export function NewCaseSheet({ userId, onClose }: { userId: string; onClose: () => void }) {
   const [patientName, setPatientName] = useState('')
@@ -14,6 +21,7 @@ export function NewCaseSheet({ userId, onClose }: { userId: string; onClose: () 
   const [role, setRole] = useState<SurgicalRole>('performed')
   const [admitDate, setAdmitDate] = useState(todayISO())
   const [fellowshipTag, setFellowshipTag] = useState('')
+  const [details, setDetails] = useState<CaseDetailsValue>(emptyCaseDetails)
   const [saving, setSaving] = useState(false)
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [showSuggestions, setShowSuggestions] = useState(false)
@@ -28,6 +36,8 @@ export function NewCaseSheet({ userId, onClose }: { userId: string; onClose: () 
     const now = new Date().toISOString()
     const formattedProcedure = procedure.trim() ? toTitleCase(procedure) : null
     const formattedDiagnosis = diagnosis.trim() ? toTitleCase(diagnosis) : null
+    const detailFields = caseDetailsToFields(details)
+    rememberFacility(detailFields.facility ?? '')
 
     await createRecord('cases', {
       id: crypto.randomUUID(),
@@ -48,6 +58,7 @@ export function NewCaseSheet({ userId, onClose }: { userId: string; onClose: () 
       hpe_status: 'none',
       hpe_notes: null,
       fellowship_tag: fellowshipTag.trim() || null,
+      ...detailFields,
       updated_at: now,
       created_at: now,
     })
@@ -198,6 +209,8 @@ export function NewCaseSheet({ userId, onClose }: { userId: string; onClose: () 
             ))}
           </div>
         </div>
+
+        <CaseDetailsFields idPrefix="new-case" value={details} onChange={setDetails} />
 
         {/* Surgical Role */}
         <div>

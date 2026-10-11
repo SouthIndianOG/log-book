@@ -9,7 +9,9 @@ import type {
   EctopicMgmtType,
   ContraceptionAction,
 } from '../../lib/db/types'
-import { toTitleCase } from '../../lib/db/autocomplete'
+import { Autocomplete } from '../../components/Autocomplete'
+import { getAutocompleteFacilities, normaliseFacility, toTitleCase } from '../../lib/db/autocomplete'
+import { getLastFacility, rememberFacility } from '../cases/caseDetails'
 
 const PROCEDURE_LABELS: Record<OpdProcedureType, string> = {
   usg: 'USG (Ultrasound)',
@@ -42,6 +44,7 @@ export function OpdEntryForm({
   const [patientRef, setPatientRef] = useState(initialPatientRef ?? '')
   const [entryDate, setEntryDate] = useState(todayISO())
   const [fellowshipTag, setFellowshipTag] = useState('')
+  const [facility, setFacility] = useState(getLastFacility)
 
   // USG fields
   const [usgScanType, setUsgScanType] = useState('Early Viability')
@@ -91,6 +94,8 @@ export function OpdEntryForm({
     setSaving(true)
     const now = new Date().toISOString()
     const entryId = crypto.randomUUID()
+    const facilityValue = facility.trim() ? normaliseFacility(facility) : null
+    rememberFacility(facilityValue ?? '')
 
     await createRecord('opd_entries', {
       id: entryId,
@@ -101,6 +106,7 @@ export function OpdEntryForm({
       patient_ref: patientRef.trim() || null,
       entry_date: entryDate,
       gestational_age: gestationalAge.trim() || null,
+      facility: facilityValue,
 
       // USG
       usg_scan_type: procedureType === 'usg' ? usgScanType : null,
@@ -228,6 +234,15 @@ export function OpdEntryForm({
             />
           </div>
         </div>
+
+        <Autocomplete
+          id="opd-facility"
+          label="Facility"
+          placeholder="e.g. GH Hadagali"
+          loadSuggestions={getAutocompleteFacilities}
+          value={facility}
+          onChange={setFacility}
+        />
 
         {/* 1. USG Form */}
         {procedureType === 'usg' && (

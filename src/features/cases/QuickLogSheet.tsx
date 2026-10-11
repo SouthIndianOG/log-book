@@ -21,12 +21,14 @@ export function QuickLogSheet({
   entryDate,
   onClose,
   onDischarge,
+  onEdit,
 }: {
   activeCase: Case
   userId: string
   entryDate?: string
   onClose: () => void
   onDischarge: () => void
+  onEdit: () => void
 }) {
   const date = entryDate ?? todayISO()
   const isBackfill = date !== todayISO()
@@ -132,7 +134,12 @@ export function QuickLogSheet({
 
   return (
     <BottomSheet onClose={onClose}>
-      <h2 className="text-base font-medium text-neutral-900">{activeCase.patient_name}</h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-base font-medium text-neutral-900">{activeCase.patient_name}</h2>
+        <button type="button" onClick={onEdit} className="text-sm text-neutral-500 underline shrink-0">
+          Edit
+        </button>
+      </div>
       <p className="text-sm text-neutral-500 mb-4">
         {activeCase.diagnosis || activeCase.procedure || ''} · POD{daysBetween(activeCase.admit_date, date)}
         {isBackfill && ` · backfill for ${date}`}

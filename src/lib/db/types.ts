@@ -1,6 +1,8 @@
 export type SurgicalRole = 'performed' | 'assisted' | 'observed'
 export type HpeStatus = 'none' | 'pending' | 'received'
 export type DischargeCondition = 'stable' | 'fair' | 'guarded' | 'ama'
+export type PaymentStatus = 'unpaid' | 'paid'
+export type PrevDelivery = 'none' | 'prev_vd' | 'prev_cs'
 
 export interface Case {
   id: string
@@ -21,6 +23,21 @@ export interface Case {
   hpe_status?: HpeStatus | null
   hpe_notes?: string | null
   fellowship_tag?: string | null
+
+  // Where the case was done
+  facility?: string | null
+  // Co-morbidities (title-cased labels) and obstetric index
+  comorbidities?: string[] | null
+  oi_gravida?: number | null
+  oi_parity?: number | null
+  oi_living?: number | null
+  oi_prev_delivery?: PrevDelivery | null
+  oi_ga?: string | null
+  // Fee billed to the facility for this case (null = nothing billed)
+  fee?: number | null
+  fee_status?: PaymentStatus | null
+  fee_paid_date?: string | null
+
   updated_at: string
   created_at: string
 }
@@ -131,6 +148,25 @@ export interface OpdEntry {
 
   other_description?: string | null
   fellowship_tag?: string | null
+  facility?: string | null
+  updated_at: string
+  created_at: string
+}
+
+// An OPD visit at a hospital, tracked for payment reconciliation. Independent
+// of the clinical opd_entries log.
+export interface HospitalVisit {
+  id: string
+  user_id: string
+  hospital: string
+  visit_date: string
+  patient_name: string
+  patient_ref?: string | null
+  service?: string | null
+  amount: number
+  payment_status: PaymentStatus
+  paid_date?: string | null
+  notes?: string | null
   updated_at: string
   created_at: string
 }
@@ -160,6 +196,7 @@ export const SYNCED_TABLES = [
   'case_entries',
   'complication_types',
   'opd_entries',
+  'hospital_visits',
   'attachments',
   'push_subscriptions',
 ] as const
@@ -169,12 +206,12 @@ export type SyncOperation = 'insert' | 'update' | 'delete'
 
 // cases/case_entries/opd_entries carry updated_at for last-write-wins pull
 // filtering; complication_types/attachments/push_subscriptions don't.
-export const TABLES_WITH_UPDATED_AT: readonly SyncTable[] = ['cases', 'case_entries', 'opd_entries']
+export const TABLES_WITH_UPDATED_AT: readonly SyncTable[] = ['cases', 'case_entries', 'opd_entries', 'hospital_visits']
 
 // attachments has no user_id column (scoped via its parent entry instead)
 // and push_subscriptions is a device-local concern — neither is pulled by
 // the generic per-user incremental sync.
-export const PULLABLE_TABLES: readonly SyncTable[] = ['cases', 'case_entries', 'opd_entries']
+export const PULLABLE_TABLES: readonly SyncTable[] = ['cases', 'case_entries', 'opd_entries', 'hospital_visits']
 
 export interface SyncQueueItem {
   id?: number

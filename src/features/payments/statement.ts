@@ -1,0 +1,124 @@
+import { normaliseFacility } from '../../lib/db/autocomplete'
+import type { Case, HospitalVisit, PaymentStatus } from '../../lib/db/types'
+
+export const NO_FACILITY = 'No facility'
+
+/** One billable line on a facility statement: an OPD visit or a case/procedure fee. */
+export interface PaymentLine {
+  source: 'opd' | 'case'
+  id: string
+  date: string
+  facility: string
+  patient: string
+  service: string
+  amount: number
+  status: PaymentStatus
+  paidDate: string | null
+}
+
+export interface FacilityStatement {
+  key: string
+  facility: string
+  lines: PaymentLine[]
+  opdCount: number
+  procedureCount: number
+  billed: number
+  paid: number
+  outstanding: number
+}
+
+export function facilityKey(facility: string | null | undefined): string {
+  return (facility ?? '').trim().toLowerCase() || NO_FACILITY.toLowerCase()
+}
+
+export function visitToLine(v: HospitalVisit): PaymentLine {
+  return {
+    source: 'opd',
+    id: v.id,
+    date: v.visit_date,
+    facility: normaliseFacility(v.hospital) || NO_FACILITY,
+    patient: v.patient_name,
+    service: v.service || 'OPD visit',
+    amount: v.amount,
+    status: v.payment_status,
+    paidDate: v.paid_date ?? null,
+  }
+}
+
+/** Cases only produce a line when a fee was entered. Dated by admit date. */
+export function caseToLine(c: Case): PaymentLine | null {
+  if (c.fee == null) return null
+  return {
+    source: 'case',
+    id: c.id,
+    date: c.admit_date,
+    facility: c.facility ? normaliseFacility(c.facility) : NO_FACILITY,
+    patient: c.patient_name,
+    service: c.procedure || c.diagnosis || 'Procedure',
+    amount: c.fee,
+    status: c.fee_status ?? 'unpaid',
+    paidDate: c.fee_paid_date ?? null,
+  }
+}
+
+export function buildLines(visits: HospitalVisit[], cases: Case[]): PaymentLine[] {
+  const lines = visits.map(visitToLine)
+  for (const c of cases) {
+    const line = caseToLine(c)
+    if (line) lines.push(line)
+  }
+  return lines
+}
+
+/**
+ * Groups one month's lines (month = "YYYY-MM") by facility, merging OPD visits
+ * and case fees into a single statement per facility. Facility names are
+ * compared case-insensitively so "sai hospital" and "Sai Hospital" merge.
+ */
+export function monthlyStatements(lines: PaymentLine[], month: string): FacilityStatement[] {
+  const groups = new Map<string, FacilityStatement>()
+  for (const line of lines) {
+    if (!line.date.startsWith(month)) continue
+    const key = facilityKey(line.facility)
+    let g = groups.get(key)
+    if (!g) {
+      g = { key, facility: line.facility, lines: [], opdCount: 0, procedureCount: 0, billed: 0, paid: 0, outstanding: 0 }
+      groups.set(key, g)
+    }
+    g.lines.push(line)
+    if (line.source === 'opd') g.opdCount += 1
+    else g.procedureCount += 1
+    g.billed += line.amount
+    if (line.status === 'paid') g.paid += line.amount
+    else g.outstanding += line.amount
+  }
+  const out = Array.from(groups.values())
+  for (const g of out) g.lines.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  // Facilities with money outstanding first, then by amount
+  return out.sort((a, b) => b.outstanding - a.outstanding || b.billed - a.billed || a.facility.localeCompare(b.facility))
+}
+
+export function formatRupees(amount: number): string {
+  return `₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+}
+
+function csvEscape(value: string): string {
+  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+/** CSV of one facility's month, to check against the hospital's own statement. */
+export function statementToCsv(statement: FacilityStatement): string {
+  const header = ['Date', 'Type', 'Patient', 'Service', 'Amount', 'Status', 'Paid Date']
+  const lines = [header.join(',')]
+  for (const l of statement.lines) {
+    lines.push(
+      [l.date, l.source === 'opd' ? 'OPD' : 'Procedure', l.patient, l.service, String(l.amount), l.status, l.paidDate ?? '']
+        .map(csvEscape)
+        .join(','),
+    )
+  }
+  lines.push(['', '', '', 'Total billed', String(statement.billed), '', ''].join(','))
+  lines.push(['', '', '', 'Paid', String(statement.paid), '', ''].join(','))
+  lines.push(['', '', '', 'Outstanding', String(statement.outstanding), '', ''].join(','))
+  return lines.join('\n')
+}

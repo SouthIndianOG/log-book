@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { useExportRows, type ExportFilters } from './useExportRows'
 import { rowsToCsv, downloadCsv } from './csv'
 import { todayISO, addDaysISO } from '../../lib/date'
+import { Autocomplete } from '../../components/Autocomplete'
+import { getAutocompleteFacilities } from '../../lib/db/autocomplete'
+import { summarizeProcedures } from './serials'
 
 export function ExportScreen({ userId }: { userId: string }) {
   const [filters, setFilters] = useState<ExportFilters>({
@@ -11,9 +14,14 @@ export function ExportScreen({ userId }: { userId: string }) {
     role: 'all',
     procedureQuery: '',
     fellowshipTag: '',
+    facility: '',
+    procedure: '',
   })
 
   const rows = useExportRows(userId, filters)
+  // Counts reflect every filter except the exact-procedure tap, so the chips stay visible.
+  const summaryRows = useExportRows(userId, { ...filters, procedure: '' })
+  const procedureCounts = summarizeProcedures(summaryRows ?? [])
 
   function handleExportCsv() {
     if (!rows) return
@@ -185,6 +193,63 @@ export function ExportScreen({ userId }: { userId: string }) {
         </div>
       </div>
 
+      <div className="mb-4">
+        <Autocomplete
+          id="export-facility"
+          label="Facility"
+          placeholder="All facilities"
+          loadSuggestions={getAutocompleteFacilities}
+          value={filters.facility}
+          onChange={(v) => setFilters((f) => ({ ...f, facility: v }))}
+        />
+      </div>
+
+      {/* Procedure count summary */}
+      {procedureCounts.length > 0 && (
+        <div className="mb-4">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-xs text-neutral-600 font-medium">Procedure counts (tap to filter)</span>
+            {filters.procedure && (
+              <button
+                type="button"
+                onClick={() => setFilters((f) => ({ ...f, procedure: '' }))}
+                className="text-xs text-neutral-500 underline"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {procedureCounts.map((p) => {
+              const active = filters.procedure.trim().toLowerCase() === p.key
+              const split = [
+                p.performed ? `${p.performed} performed` : '',
+                p.assisted ? `${p.assisted} assisted` : '',
+                p.observed ? `${p.observed} observed` : '',
+              ]
+                .filter(Boolean)
+                .join(', ')
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  title={split}
+                  onClick={() => setFilters((f) => ({ ...f, procedure: active ? '' : p.label }))}
+                  className={`text-xs px-2 py-1 rounded-lg border text-left ${
+                    active
+                      ? 'bg-neutral-900 text-white border-neutral-900'
+                      : 'bg-neutral-50 text-neutral-700 border-neutral-200'
+                  }`}
+                >
+                  <span className="font-semibold">{p.total}</span> {p.label}
+                  {split && <span className={active ? 'block text-[10px] opacity-80' : 'block text-[10px] text-neutral-400'}>{split}</span>}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Action Header */}
       <div className="flex items-center justify-between mb-3">
         <p className="text-xs font-medium text-neutral-600">Showing {rows?.length ?? 0} entries</p>
@@ -203,6 +268,8 @@ export function ExportScreen({ userId }: { userId: string }) {
         <table className="w-full text-xs text-left">
           <thead>
             <tr className="bg-neutral-100 text-neutral-700 font-semibold border-b border-neutral-200">
+              <th className="px-3 py-2 whitespace-nowrap">#</th>
+              <th className="px-3 py-2 whitespace-nowrap" title="Running number within this procedure">Proc #</th>
               <th className="px-3 py-2 whitespace-nowrap">Date</th>
               <th className="px-3 py-2 whitespace-nowrap">Mode</th>
               <th className="px-3 py-2 whitespace-nowrap">Ref / IPD</th>
@@ -212,13 +279,16 @@ export function ExportScreen({ userId }: { userId: string }) {
               <th className="px-3 py-2">Procedure</th>
               <th className="px-3 py-2 whitespace-nowrap">Role</th>
               <th className="px-3 py-2 whitespace-nowrap">Tag</th>
+              <th className="px-3 py-2 whitespace-nowrap">Facility</th>
               <th className="px-3 py-2">Findings / Outcome</th>
               <th className="px-3 py-2">HPE Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-100">
-            {(rows ?? []).map((r, i) => (
-              <tr key={i} className="hover:bg-neutral-50">
+            {(rows ?? []).map((r) => (
+              <tr key={r.rowNo} className="hover:bg-neutral-50">
+                <td className="px-3 py-2 whitespace-nowrap text-neutral-500">{r.rowNo}</td>
+                <td className="px-3 py-2 whitespace-nowrap text-neutral-500">{r.procedureNo ?? '-'}</td>
                 <td className="px-3 py-2 whitespace-nowrap font-medium text-neutral-900">{r.date}</td>
                 <td className="px-3 py-2 whitespace-nowrap">
                   <span
@@ -236,6 +306,7 @@ export function ExportScreen({ userId }: { userId: string }) {
                 <td className="px-3 py-2 font-medium text-neutral-900">{r.procedure || '-'}</td>
                 <td className="px-3 py-2 whitespace-nowrap capitalize text-neutral-700">{r.role}</td>
                 <td className="px-3 py-2 whitespace-nowrap font-semibold text-purple-700">{r.fellowshipTag || '-'}</td>
+                <td className="px-3 py-2 whitespace-nowrap text-neutral-700">{r.facility || '-'}</td>
                 <td className="px-3 py-2 text-neutral-600 max-w-xs truncate">{r.findingsOutcome || '-'}</td>
                 <td className="px-3 py-2 whitespace-nowrap">
                   {r.hpeStatus === 'Pending' ? (
