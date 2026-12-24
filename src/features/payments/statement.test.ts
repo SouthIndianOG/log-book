@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildLines, monthlyStatements } from './statement'
+import { buildLines, monthlyStatements, receivedAmount, statementToCsv } from './statement'
 import type { Case, HospitalVisit, OpdEntry } from '../../lib/db/types'
 
 const base = { user_id: 'u', updated_at: '', created_at: '' }
@@ -69,5 +69,30 @@ describe('monthlyStatements', () => {
     const [sai] = monthlyStatements(lines, '2026-03')
     expect(sai).toMatchObject({ opdCount: 2, procedureCount: 0, billed: 500, paid: 400, outstanding: 100 })
     expect(sai.lines.find((l) => l.source === 'opd_log')?.service).toBe('USG')
+  })
+
+  it('counts what was actually paid as income and reports the discount', () => {
+    const lines = buildLines(
+      [visit({ amount: 500, payment_status: 'paid', paid_amount: 400 })],
+      [
+        theCase({ facility: 'Sai Hospital', fee: 10000, fee_status: 'paid', fee_paid_amount: 8000 }),
+        theCase({ facility: 'Sai Hospital', fee: 3000, fee_status: 'paid' }), // older record: paid in full
+        theCase({ facility: 'Sai Hospital', fee: 2000, fee_status: 'unpaid', fee_paid_amount: 1500 }), // stale, ignored
+      ],
+    )
+    const [sai] = monthlyStatements(lines, '2026-03')
+    expect(sai).toMatchObject({ billed: 15500, paid: 11400, discount: 2100, outstanding: 2000 })
+    const csv = statementToCsv(sai)
+    expect(csv.split('\n')[0]).toBe('Date,Type,Patient,Service,Agreed,Paid,Status,Paid Date')
+    expect(csv).toContain('Discount,2100')
+  })
+})
+
+describe('receivedAmount', () => {
+  it('is zero while unpaid and falls back to the agreed amount', () => {
+    expect(receivedAmount(1000, 'unpaid', 800)).toBe(0)
+    expect(receivedAmount(1000, 'paid', null)).toBe(1000)
+    expect(receivedAmount(1000, 'paid', undefined)).toBe(1000)
+    expect(receivedAmount(1000, 'paid', 800)).toBe(800)
   })
 })

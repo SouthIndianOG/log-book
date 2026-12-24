@@ -20,6 +20,14 @@ export function daysBetween(fromISODate: string, toISODate: string): number {
   return Math.round((to - from) / 86_400_000)
 }
 
+/**
+ * Post-operative day, counting the day of surgery as POD 1 (there is no POD 0).
+ * Surgery on the 1st → the 1st is POD 1, the 5th is POD 5.
+ */
+export function postOpDay(surgeryISODate: string, onISODate: string): number {
+  return daysBetween(surgeryISODate, onISODate) + 1
+}
+
 export function formatRelativeTime(isoTimestamp: string | undefined): string {
   if (!isoTimestamp) return 'never'
   const diffMs = Date.now() - new Date(isoTimestamp).getTime()

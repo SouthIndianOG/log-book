@@ -54,11 +54,16 @@ export interface Case {
   referral_outcome?: ReferralOutcome | null
   referral_outcome_date?: string | null
   referral_outcome_notes?: string | null
+  // Set when a closed referral is moved out of the Referred list into its archive
+  referral_archived_date?: string | null
 
-  // Fee billed to the facility for this case (null = nothing billed)
+  // Fee agreed with the facility for this case (null = nothing billed)
   fee?: number | null
   fee_status?: PaymentStatus | null
   fee_paid_date?: string | null
+  // What was actually received when it differs from the agreed fee (e.g. a
+  // discount); null = paid in full
+  fee_paid_amount?: number | null
 
   updated_at: string
   created_at: string
@@ -171,10 +176,12 @@ export interface OpdEntry {
   other_description?: string | null
   fellowship_tag?: string | null
   facility?: string | null
-  // Fee billed to the facility for this OPD entry (null = nothing billed)
+  // Fee agreed with the facility for this OPD entry (null = nothing billed)
   fee?: number | null
   fee_status?: PaymentStatus | null
   fee_paid_date?: string | null
+  // What was actually received when it differs from the agreed fee; null = paid in full
+  fee_paid_amount?: number | null
   updated_at: string
   created_at: string
 }
@@ -192,6 +199,8 @@ export interface HospitalVisit {
   amount: number
   payment_status: PaymentStatus
   paid_date?: string | null
+  // What was actually received when it differs from `amount`; null = paid in full
+  paid_amount?: number | null
   notes?: string | null
   updated_at: string
   created_at: string

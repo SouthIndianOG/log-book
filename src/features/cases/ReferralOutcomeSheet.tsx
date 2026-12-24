@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { BottomSheet } from '../../components/BottomSheet'
 import { updateRecord } from '../../lib/sync/outbox'
 import { todayISO } from '../../lib/date'
-import { REFERRAL_OUTCOMES } from '../../lib/db/referral'
+import { REFERRAL_OUTCOMES, isFinalReferralOutcome, isReferralArchived } from '../../lib/db/referral'
 import type { Case, ReferralOutcome } from '../../lib/db/types'
 
 /** Record (or change) what happened to a referred patient at the higher centre. */
@@ -12,15 +12,27 @@ export function ReferralOutcomeSheet({ referredCase, onClose }: { referredCase: 
   const [notes, setNotes] = useState(referredCase.referral_outcome_notes ?? '')
   const [saving, setSaving] = useState(false)
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault()
+  const archived = isReferralArchived(referredCase)
+
+  async function save(archive: boolean) {
     setSaving(true)
     await updateRecord('cases', referredCase.id, {
       referral_outcome: outcome,
       referral_outcome_date: outcome ? outcomeDate : null,
       referral_outcome_notes: notes.trim() || null,
+      ...(archive ? { referral_archived_date: todayISO() } : {}),
     })
     setSaving(false)
+    onClose()
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    void save(false)
+  }
+
+  async function handleRestore() {
+    await updateRecord('cases', referredCase.id, { referral_archived_date: null })
     onClose()
   }
 
@@ -35,6 +47,7 @@ export function ReferralOutcomeSheet({ referredCase, onClose }: { referredCase: 
       referral_outcome: null,
       referral_outcome_date: null,
       referral_outcome_notes: null,
+      ...(referredCase.referral_archived_date ? { referral_archived_date: null } : {}),
     })
     onClose()
   }
@@ -105,9 +118,29 @@ export function ReferralOutcomeSheet({ referredCase, onClose }: { referredCase: 
         >
           {saving ? 'Saving…' : 'Save outcome'}
         </button>
-        <button type="button" onClick={() => void handleReturnToActive()} className="w-full text-sm text-neutral-500 underline">
-          Referred by mistake - move back to Active
-        </button>
+        {archived ? (
+          <button
+            type="button"
+            onClick={() => void handleRestore()}
+            className="w-full rounded-lg border border-neutral-300 py-2.5 text-sm font-medium text-neutral-700"
+          >
+            Restore to Referred list
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={saving || !isFinalReferralOutcome(outcome)}
+            onClick={() => void save(true)}
+            className="w-full rounded-lg border border-neutral-300 py-2.5 text-sm font-medium text-neutral-700 disabled:opacity-40"
+          >
+            Save and move to archive
+          </button>
+        )}
+        {!archived && (
+          <button type="button" onClick={() => void handleReturnToActive()} className="w-full text-sm text-neutral-500 underline">
+            Referred by mistake - move back to Active
+          </button>
+        )}
       </form>
     </BottomSheet>
   )

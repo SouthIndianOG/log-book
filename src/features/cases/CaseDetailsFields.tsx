@@ -170,7 +170,7 @@ export function CaseDetailsFields({
       <div className="grid grid-cols-2 gap-2 items-end">
         <div>
           <label htmlFor={`${idPrefix}-fee`} className="block text-sm text-neutral-600 mb-1">
-            Fee billed (optional)
+            Fee agreed (optional)
           </label>
           <input
             id={`${idPrefix}-fee`}

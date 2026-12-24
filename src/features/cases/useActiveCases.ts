@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../lib/db/schema'
-import { daysBetween, todayISO } from '../../lib/date'
+import { postOpDay, todayISO } from '../../lib/date'
 import type { Case, CaseEntry } from '../../lib/db/types'
 
 export interface ActiveCaseRow {
@@ -26,10 +26,12 @@ export function useActiveCases(): ActiveCaseRow[] | undefined {
         const entries = await db.case_entries.where('case_id').equals(c.id).sortBy('logged_at')
         const lastEntry = entries.length > 0 ? entries[entries.length - 1] : null
         const lastLoggedAt = lastEntry?.logged_at ?? null
-        const postOpDay = lastEntry?.post_op_day ?? daysBetween(c.admit_date, today)
+        // Derived from dates rather than the stored post_op_day, which older
+        // entries saved counting surgery day as POD 0.
+        const pod = postOpDay(c.admit_date, lastEntry?.entry_date ?? today)
         const hasEntryToday = entries.some((e) => e.entry_date === today)
         const flagged = Boolean(lastEntry?.complication_type)
-        return { case: c, lastEntry, lastLoggedAt, postOpDay, hasEntryToday, flagged }
+        return { case: c, lastEntry, lastLoggedAt, postOpDay: pod, hasEntryToday, flagged }
       }),
     )
 

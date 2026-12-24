@@ -202,7 +202,7 @@ export function OpdHome({ userId }: { userId: string }) {
                   {e.hpe_status === 'pending' && <p className="text-amber-700">HPE pending</p>}
                   {e.fee != null && (
                     <p className={e.fee_status === 'paid' ? 'text-green-700' : 'text-amber-700'}>
-                      ₹{e.fee} {e.fee_status === 'paid' ? 'paid' : 'due'}
+                      ₹{e.fee_status === 'paid' ? (e.fee_paid_amount ?? e.fee) : e.fee} {e.fee_status === 'paid' ? 'paid' : 'due'}
                     </p>
                   )}
                 </div>

@@ -13,6 +13,16 @@ export function referralOutcomeLabel(outcome: ReferralOutcome | null | undefined
   return REFERRAL_OUTCOMES.find((o) => o.value === outcome)?.label ?? ''
 }
 
+/** A closed referral the user moved out of the Referred list. */
+export function isReferralArchived(c: Pick<Case, 'referral_archived_date'>): boolean {
+  return Boolean(c.referral_archived_date)
+}
+
+/** Only referrals with a final outcome can be archived. */
+export function isFinalReferralOutcome(outcome: ReferralOutcome | null | undefined): boolean {
+  return Boolean(outcome) && outcome !== 'still_admitted'
+}
+
 /** A referral is pending until a final outcome is recorded ("still admitted" is not final). */
 export function isReferralPending(c: Pick<Case, 'status' | 'referral_outcome'>): boolean {
   return c.status === 'referred' && (!c.referral_outcome || c.referral_outcome === 'still_admitted')

@@ -78,10 +78,11 @@ function toInt(value: string): number | null {
 /** Converts form state into the case columns it owns. */
 export function caseDetailsToFields(
   v: CaseDetailsValue,
-  existing?: Pick<Case, 'fee_paid_date'>,
+  existing?: Pick<Case, 'fee_paid_date' | 'fee_paid_amount'>,
 ): Partial<Case> {
   const feeNum = v.fee.trim() === '' ? NaN : Number(v.fee)
   const hasFee = !Number.isNaN(feeNum)
+  const isPaid = hasFee && v.feeStatus === 'paid'
   return {
     facility: v.facility.trim() ? normaliseFacility(v.facility) : null,
     comorbidities: v.comorbidities.length > 0 ? v.comorbidities : null,
@@ -94,6 +95,8 @@ export function caseDetailsToFields(
     family_planning: v.familyPlanning,
     fee: hasFee ? feeNum : null,
     fee_status: hasFee ? v.feeStatus : null,
-    fee_paid_date: hasFee && v.feeStatus === 'paid' ? (existing?.fee_paid_date ?? todayISO()) : null,
+    fee_paid_date: isPaid ? (existing?.fee_paid_date ?? todayISO()) : null,
+    // A recorded paid amount (set from Payments) is kept while paid, cleared otherwise
+    ...(existing?.fee_paid_amount != null ? { fee_paid_amount: isPaid ? existing.fee_paid_amount : null } : {}),
   }
 }
