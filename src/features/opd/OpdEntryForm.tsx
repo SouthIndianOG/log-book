@@ -118,6 +118,10 @@ export function OpdEntryForm({
       fee: hasFee ? feeNum : null,
       fee_status: hasFee ? feeStatus : null,
       fee_paid_date: hasFee && feeStatus === 'paid' ? (entry?.fee_paid_date ?? entryDate) : null,
+      // A recorded paid amount (set from Payments) is kept while paid, cleared otherwise
+      ...(entry?.fee_paid_amount != null
+        ? { fee_paid_amount: hasFee && feeStatus === 'paid' ? entry.fee_paid_amount : null }
+        : {}),
 
       // USG
       usg_scan_type: procedureType === 'usg' ? usgScanType : null,
@@ -859,7 +863,7 @@ export function OpdEntryForm({
         <div className="grid grid-cols-2 gap-2 items-end">
           <div>
             <label htmlFor="opd-fee" className="block text-xs text-neutral-600 mb-1">
-              Fee billed (optional)
+              Fee agreed (optional)
             </label>
             <input
               id="opd-fee"

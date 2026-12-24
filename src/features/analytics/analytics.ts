@@ -1,6 +1,6 @@
 import { daysBetween } from '../../lib/date'
 import type { Case, CaseEntry, HospitalVisit, OpdEntry } from '../../lib/db/types'
-import { NO_FACILITY, facilityKey } from '../payments/statement'
+import { NO_FACILITY, facilityKey, receivedAmount } from '../payments/statement'
 import { isReferralPending, referralOutcomeLabel } from '../../lib/db/referral'
 
 export interface AnalyticsInput {
@@ -129,22 +129,25 @@ export function computeAnalytics(input: AnalyticsInput, filters: AnalyticsFilter
     }
     return row
   }
-  const addMoney = (row: FacilityStats, amount: number, paid: boolean) => {
+  // `amount` is what was agreed; `received` is what was actually paid (income).
+  const addMoney = (row: FacilityStats, amount: number, paid: boolean, received: number) => {
     row.billed += amount
-    if (paid) row.paid += amount
+    if (paid) row.paid += received
     else row.outstanding += amount
   }
   for (const c of cases) {
     const row = facilityRow(c.facility)
     row.cases += 1
-    if (c.fee != null) addMoney(row, c.fee, c.fee_status === 'paid')
+    if (c.fee != null) addMoney(row, c.fee, c.fee_status === 'paid', receivedAmount(c.fee, c.fee_status ?? 'unpaid', c.fee_paid_amount))
   }
   for (const o of opd) {
     const row = facilityRow(o.facility)
     row.opd += 1
-    if (o.fee != null) addMoney(row, o.fee, o.fee_status === 'paid')
+    if (o.fee != null) addMoney(row, o.fee, o.fee_status === 'paid', receivedAmount(o.fee, o.fee_status ?? 'unpaid', o.fee_paid_amount))
   }
-  for (const v of visits) addMoney(facilityRow(v.hospital), v.amount, v.payment_status === 'paid')
+  for (const v of visits) {
+    addMoney(facilityRow(v.hospital), v.amount, v.payment_status === 'paid', receivedAmount(v.amount, v.payment_status, v.paid_amount))
+  }
   const facilities = Array.from(facilityMap.values()).sort(
     (a, b) => b.cases + b.opd - (a.cases + a.opd) || b.billed - a.billed,
   )

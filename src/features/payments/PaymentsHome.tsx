@@ -31,23 +31,90 @@ function monthLabel(month: string): string {
   })
 }
 
-async function setLinePaid(line: PaymentLine, paid: boolean, paidDate: string) {
+/**
+ * Marks a line paid or unpaid. `paidAmount` is what was actually received;
+ * left out (or equal to the agreed amount) means paid in full. The paid-amount
+ * column is only written when there is a different amount to store or clear.
+ */
+async function setLinePaid(line: PaymentLine, paid: boolean, paidDate: string, paidAmount?: number) {
+  const stored = paid && paidAmount != null && paidAmount !== line.amount ? paidAmount : null
+  const hadStored = line.status === 'paid' && line.paidAmount !== line.amount
+  const writePaidAmount = stored != null || hadStored
   if (line.source === 'visit') {
     await updateRecord('hospital_visits', line.id, {
       payment_status: paid ? 'paid' : 'unpaid',
       paid_date: paid ? paidDate : null,
-    })
-  } else if (line.source === 'opd_log') {
-    await updateRecord('opd_entries', line.id, {
-      fee_status: paid ? 'paid' : 'unpaid',
-      fee_paid_date: paid ? paidDate : null,
+      ...(writePaidAmount ? { paid_amount: stored } : {}),
     })
   } else {
-    await updateRecord('cases', line.id, {
+    await updateRecord(line.source === 'opd_log' ? 'opd_entries' : 'cases', line.id, {
       fee_status: paid ? 'paid' : 'unpaid',
       fee_paid_date: paid ? paidDate : null,
+      ...(writePaidAmount ? { fee_paid_amount: stored } : {}),
     })
   }
+}
+
+function LinkedLineSheet({ line, onClose }: { line: PaymentLine; onClose: () => void }) {
+  const isPaid = line.status === 'paid'
+  const [paidAmount, setPaidAmount] = useState(String(isPaid ? line.paidAmount : line.amount))
+  const paidNum = paidAmount.trim() === '' ? NaN : Number(paidAmount)
+  const validAmount = !Number.isNaN(paidNum) && paidNum >= 0
+
+  async function markPaid() {
+    await setLinePaid(line, true, line.paidDate ?? todayISO(), paidNum)
+    onClose()
+  }
+
+  async function markUnpaid() {
+    await setLinePaid(line, false, todayISO())
+    onClose()
+  }
+
+  return (
+    <BottomSheet onClose={onClose}>
+      <h2 className="text-base font-medium text-neutral-900">{line.patient}</h2>
+      <p className="text-sm text-neutral-500 mb-4">
+        {line.service} · {line.date} · {formatRupees(line.amount)} agreed
+      </p>
+      <p className="text-xs text-neutral-500 mb-3">
+        {line.source === 'case'
+          ? 'This fee comes from a ward case. Edit the agreed amount from the case on the Ward tab.'
+          : 'This fee comes from an OPD log entry. Edit the agreed amount from that entry on the OPD tab.'}
+      </p>
+      <label htmlFor="line-paid-amount" className="block text-sm text-neutral-600 mb-1">
+        Amount paid (₹)
+      </label>
+      <input
+        id="line-paid-amount"
+        name="paidAmount"
+        type="number"
+        inputMode="decimal"
+        min="0"
+        value={paidAmount}
+        onChange={(e) => setPaidAmount(e.target.value)}
+        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-base mb-1"
+      />
+      <p className="text-xs text-neutral-500 mb-3">
+        {validAmount && paidNum !== line.amount
+          ? `${formatRupees(line.amount - paidNum)} less than agreed`
+          : 'Same as agreed'}
+      </p>
+      <button
+        type="button"
+        disabled={!validAmount}
+        onClick={() => void markPaid()}
+        className="w-full rounded-lg bg-neutral-900 text-white py-2.5 font-medium disabled:opacity-50"
+      >
+        {isPaid ? 'Save amount paid' : 'Mark paid'}
+      </button>
+      {isPaid && (
+        <button type="button" onClick={() => void markUnpaid()} className="w-full text-sm text-neutral-500 underline mt-3">
+          Mark unpaid
+        </button>
+      )}
+    </BottomSheet>
+  )
 }
 
 type SheetState =
@@ -72,8 +139,13 @@ export function PaymentsHome({ userId }: { userId: string }) {
 
   const statements = monthlyStatements(lines ?? [], month)
   const totals = statements.reduce(
-    (t, s) => ({ billed: t.billed + s.billed, paid: t.paid + s.paid, outstanding: t.outstanding + s.outstanding }),
-    { billed: 0, paid: 0, outstanding: 0 },
+    (t, s) => ({
+      billed: t.billed + s.billed,
+      paid: t.paid + s.paid,
+      outstanding: t.outstanding + s.outstanding,
+      discount: t.discount + s.discount,
+    }),
+    { billed: 0, paid: 0, outstanding: 0, discount: 0 },
   )
 
   async function markMonthPaid(statement: FacilityStatement) {
@@ -121,7 +193,7 @@ export function PaymentsHome({ userId }: { userId: string }) {
         </div>
         <div className="grid grid-cols-3 gap-2 mt-3 text-center">
           <div className="rounded-lg bg-neutral-50 py-2">
-            <p className="text-[11px] text-neutral-500">Billed</p>
+            <p className="text-[11px] text-neutral-500">Agreed</p>
             <p className="text-sm font-semibold text-neutral-900">{formatRupees(totals.billed)}</p>
           </div>
           <div className="rounded-lg bg-green-50 py-2">
@@ -133,6 +205,11 @@ export function PaymentsHome({ userId }: { userId: string }) {
             <p className="text-sm font-semibold text-amber-800">{formatRupees(totals.outstanding)}</p>
           </div>
         </div>
+        {totals.discount !== 0 && (
+          <p className="text-xs text-neutral-500 mt-2 text-center">
+            Received {formatRupees(totals.discount)} less than agreed on paid lines
+          </p>
+        )}
       </header>
 
       <ul>
@@ -185,7 +262,12 @@ export function PaymentsHome({ userId }: { userId: string }) {
                             </p>
                           </div>
                           <div className="text-right shrink-0">
-                            <p className="text-sm text-neutral-900">{formatRupees(l.amount)}</p>
+                            <p className="text-sm text-neutral-900">
+                              {formatRupees(l.status === 'paid' ? l.paidAmount : l.amount)}
+                            </p>
+                            {l.status === 'paid' && l.paidAmount !== l.amount && (
+                              <p className="text-[11px] text-neutral-400 line-through">{formatRupees(l.amount)}</p>
+                            )}
                             <p className={`text-[11px] ${l.status === 'paid' ? 'text-green-700' : 'text-amber-700'}`}>
                               {l.status}
                             </p>
@@ -242,29 +324,7 @@ export function PaymentsHome({ userId }: { userId: string }) {
       {sheet?.type === 'edit-visit' && (
         <VisitSheet userId={userId} visit={sheet.visit} onClose={() => setSheet(null)} />
       )}
-      {sheet?.type === 'linked-line' && (
-        <BottomSheet onClose={() => setSheet(null)}>
-          <h2 className="text-base font-medium text-neutral-900">{sheet.line.patient}</h2>
-          <p className="text-sm text-neutral-500 mb-4">
-            {sheet.line.service} · {sheet.line.date} · {formatRupees(sheet.line.amount)}
-          </p>
-          <p className="text-xs text-neutral-500 mb-3">
-            {sheet.line.source === 'case'
-              ? 'This fee comes from a ward case. Edit the amount from the case on the Ward tab.'
-              : 'This fee comes from an OPD log entry. Edit the amount from that entry on the OPD tab.'}
-          </p>
-          <button
-            type="button"
-            onClick={async () => {
-              await setLinePaid(sheet.line, sheet.line.status !== 'paid', todayISO())
-              setSheet(null)
-            }}
-            className="w-full rounded-lg bg-neutral-900 text-white py-2.5 font-medium"
-          >
-            {sheet.line.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}
-          </button>
-        </BottomSheet>
-      )}
+      {sheet?.type === 'linked-line' && <LinkedLineSheet line={sheet.line} onClose={() => setSheet(null)} />}
     </div>
   )
 }

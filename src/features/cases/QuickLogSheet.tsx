@@ -4,7 +4,7 @@ import { BottomSheet } from '../../components/BottomSheet'
 import { db } from '../../lib/db/schema'
 import { createRecord } from '../../lib/sync/outbox'
 import { upsertComplicationType } from './complicationTypes'
-import { daysBetween, todayISO } from '../../lib/date'
+import { postOpDay, todayISO } from '../../lib/date'
 import type {
   Case,
   DietStatus,
@@ -74,7 +74,7 @@ export function QuickLogSheet({
     setSaving(true)
     const now = new Date().toISOString()
     const entryId = crypto.randomUUID()
-    const postOpDay = daysBetween(activeCase.admit_date, date)
+    const pod = postOpDay(activeCase.admit_date, date)
     const trimmedComplication = complication.trim()
 
     await createRecord('case_entries', {
@@ -82,7 +82,7 @@ export function QuickLogSheet({
       case_id: activeCase.id,
       user_id: userId,
       entry_date: date,
-      post_op_day: postOpDay,
+      post_op_day: pod,
       note: stableQuicklog ? null : note.trim() || null,
       is_stable_quicklog: stableQuicklog,
 
@@ -143,7 +143,7 @@ export function QuickLogSheet({
         </button>
       </div>
       <p className="text-sm text-neutral-500 mb-4">
-        {activeCase.diagnosis || activeCase.procedure || ''} · POD{daysBetween(activeCase.admit_date, date)}
+        {activeCase.diagnosis || activeCase.procedure || ''} · POD{postOpDay(activeCase.admit_date, date)}
         {isBackfill && ` · backfill for ${date}`}
       </p>
 

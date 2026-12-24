@@ -26,6 +26,8 @@ export function VisitSheet({
   const [service, setService] = useState(visit?.service ?? '')
   const [amount, setAmount] = useState(visit ? String(visit.amount) : '')
   const [status, setStatus] = useState<PaymentStatus>(visit?.payment_status ?? 'unpaid')
+  // Blank = paid in full (the agreed fee)
+  const [paidAmount, setPaidAmount] = useState(visit?.paid_amount != null ? String(visit.paid_amount) : '')
   const [notes, setNotes] = useState(visit?.notes ?? '')
   const [saving, setSaving] = useState(false)
 
@@ -34,15 +36,20 @@ export function VisitSheet({
     setSaving(true)
     const hospitalName = normaliseFacility(hospital)
     rememberFacility(hospitalName)
+    const agreed = Number(amount) || 0
+    const paidNum = paidAmount.trim() === '' ? NaN : Number(paidAmount)
+    const storedPaid = status === 'paid' && !Number.isNaN(paidNum) && paidNum !== agreed ? paidNum : null
     const fields = {
       hospital: hospitalName,
       visit_date: visitDate,
       patient_name: toTitleCase(patientName),
       patient_ref: patientRef.trim() || null,
       service: service.trim() ? toTitleCase(service) : null,
-      amount: Number(amount) || 0,
+      amount: agreed,
       payment_status: status,
       paid_date: status === 'paid' ? (visit?.paid_date ?? visitDate) : null,
+      // Only write the column when there is a different amount to store or clear
+      ...(storedPaid != null || visit?.paid_amount != null ? { paid_amount: storedPaid } : {}),
       notes: notes.trim() || null,
     }
     if (visit) {
@@ -97,7 +104,7 @@ export function VisitSheet({
           </div>
           <div>
             <label htmlFor="visit-amount" className="block text-sm text-neutral-600 mb-1">
-              Fee (₹)
+              Fee agreed (₹)
             </label>
             <input
               id="visit-amount"
@@ -179,6 +186,25 @@ export function VisitSheet({
         >
           {status === 'paid' ? 'Paid on the spot ✓' : 'Paid on the spot?'}
         </button>
+
+        {status === 'paid' && (
+          <div>
+            <label htmlFor="visit-paid-amount" className="block text-sm text-neutral-600 mb-1">
+              Amount paid (₹), if different from agreed
+            </label>
+            <input
+              id="visit-paid-amount"
+              name="paidAmount"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              value={paidAmount}
+              onChange={(e) => setPaidAmount(e.target.value)}
+              className={INPUT_CLASS}
+              placeholder={amount ? `₹${amount}` : '₹'}
+            />
+          </div>
+        )}
 
         <button
           type="submit"

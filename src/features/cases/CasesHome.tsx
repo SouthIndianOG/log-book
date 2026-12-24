@@ -28,7 +28,9 @@ export function CasesHome({ userId }: { userId: string }) {
   const [sheet, setSheet] = useState<SheetState>(null)
   const [unloggedOnly, setUnloggedOnly] = useState(false)
   const [view, setView] = useState<'active' | 'referred'>('active')
+  const [showArchive, setShowArchive] = useState(false)
   const referred = useReferredCases()
+  const referredList = showArchive ? referred.archived : referred.cases
 
   const visibleRows = (rows ?? []).filter((r) => !unloggedOnly || !r.hasEntryToday)
   const loggedCount = (rows ?? []).filter((r) => r.hasEntryToday).length
@@ -80,7 +82,20 @@ export function CasesHome({ userId }: { userId: string }) {
 
       {view === 'referred' && (
         <ul>
-          {referred.cases.map((c) => (
+          {(referred.archived.length > 0 || showArchive) && (
+            <li className="px-4 py-2 border-b border-neutral-100 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowArchive((v) => !v)}
+                className={`text-xs px-3 py-1 rounded-full border ${
+                  showArchive ? 'bg-neutral-900 text-white border-neutral-900' : 'border-neutral-300 text-neutral-600'
+                }`}
+              >
+                Archive ({referred.archived.length})
+              </button>
+            </li>
+          )}
+          {referredList.map((c) => (
             <li key={c.id}>
               <button
                 type="button"
@@ -111,8 +126,10 @@ export function CasesHome({ userId }: { userId: string }) {
               </button>
             </li>
           ))}
-          {referred.cases.length === 0 && (
-            <p className="text-sm text-neutral-500 px-4 py-8 text-center">No referred cases.</p>
+          {referredList.length === 0 && (
+            <p className="text-sm text-neutral-500 px-4 py-8 text-center">
+              {showArchive ? 'No archived referrals.' : 'No referred cases.'}
+            </p>
           )}
         </ul>
       )}
