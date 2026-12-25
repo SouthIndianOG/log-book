@@ -206,6 +206,36 @@ export interface HospitalVisit {
   created_at: string
 }
 
+// Mode 3: patients waiting for an elective surgery, booked onto a surgery day
+// (any date + hospital he picks), then admitted to the Ward when operated.
+export type PlannedStatus = 'waiting' | 'booked' | 'done' | 'cancelled'
+
+export interface PlannedSurgery {
+  id: string
+  user_id: string
+  patient_name: string
+  patient_age?: number | null
+  patient_phone?: string | null
+  patient_ref?: string | null
+  diagnosis?: string | null
+  procedure?: string | null
+  // Hospital where the surgery is planned
+  facility?: string | null
+  // Package amount quoted to the patient (₹)
+  cost?: number | null
+  // Pre-op workup items already done (labels from WORKUP_ITEMS)
+  workup_done?: string[] | null
+  status: PlannedStatus
+  surgery_date?: string | null
+  // Next follow-up call; due when <= today
+  next_call_date?: string | null
+  notes?: string | null
+  // Ward case created when the patient was admitted for the surgery
+  case_id?: string | null
+  updated_at: string
+  created_at: string
+}
+
 export interface Attachment {
   id: string
   entry_id?: string | null
@@ -232,6 +262,7 @@ export const SYNCED_TABLES = [
   'complication_types',
   'opd_entries',
   'hospital_visits',
+  'planned_surgeries',
   'attachments',
   'push_subscriptions',
 ] as const
@@ -241,12 +272,24 @@ export type SyncOperation = 'insert' | 'update' | 'delete'
 
 // cases/case_entries/opd_entries carry updated_at for last-write-wins pull
 // filtering; complication_types/attachments/push_subscriptions don't.
-export const TABLES_WITH_UPDATED_AT: readonly SyncTable[] = ['cases', 'case_entries', 'opd_entries', 'hospital_visits']
+export const TABLES_WITH_UPDATED_AT: readonly SyncTable[] = [
+  'cases',
+  'case_entries',
+  'opd_entries',
+  'hospital_visits',
+  'planned_surgeries',
+]
 
 // attachments has no user_id column (scoped via its parent entry instead)
 // and push_subscriptions is a device-local concern — neither is pulled by
 // the generic per-user incremental sync.
-export const PULLABLE_TABLES: readonly SyncTable[] = ['cases', 'case_entries', 'opd_entries', 'hospital_visits']
+export const PULLABLE_TABLES: readonly SyncTable[] = [
+  'cases',
+  'case_entries',
+  'opd_entries',
+  'hospital_visits',
+  'planned_surgeries',
+]
 
 export interface SyncQueueItem {
   id?: number

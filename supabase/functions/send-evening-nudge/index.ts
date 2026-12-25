@@ -25,7 +25,6 @@ Deno.serve(async () => {
     .select('id, user_id')
     .eq('status', 'active')
   if (casesError) throw casesError
-  if (!cases || cases.length === 0) return new Response('no active cases', { status: 200 })
 
   const { data: todaysEntries, error: entriesError } = await supabase
     .from('case_entries')
@@ -35,12 +34,25 @@ Deno.serve(async () => {
 
   const loggedCaseIds = new Set((todaysEntries ?? []).map((e) => e.case_id))
   const unloggedByUser = new Map<string, number>()
-  for (const c of cases) {
+  for (const c of cases ?? []) {
     if (!loggedCaseIds.has(c.id)) {
       unloggedByUser.set(c.user_id, (unloggedByUser.get(c.user_id) ?? 0) + 1)
     }
   }
-  if (unloggedByUser.size === 0) return new Response('all logged', { status: 200 })
+
+  // Follow-up calls due for patients still waiting for / booked for surgery
+  const { data: dueCalls, error: callsError } = await supabase
+    .from('planned_surgeries')
+    .select('user_id')
+    .in('status', ['waiting', 'booked'])
+    .lte('next_call_date', today)
+  if (callsError) throw callsError
+
+  const callsByUser = new Map<string, number>()
+  for (const p of dueCalls ?? []) {
+    callsByUser.set(p.user_id, (callsByUser.get(p.user_id) ?? 0) + 1)
+  }
+  if (unloggedByUser.size === 0 && callsByUser.size === 0) return new Response('nothing to nudge', { status: 200 })
 
   const { data: subs, error: subsError } = await supabase
     .from('push_subscriptions')
@@ -49,11 +61,17 @@ Deno.serve(async () => {
 
   let sent = 0
   for (const sub of subs ?? []) {
-    const count = unloggedByUser.get(sub.user_id)
-    if (!count) continue
+    const unlogged = unloggedByUser.get(sub.user_id) ?? 0
+    const calls = callsByUser.get(sub.user_id) ?? 0
+    if (!unlogged && !calls) continue
+    // Counts only: no patient names or numbers go into the push message
+    const parts = [
+      unlogged ? `${unlogged} active case${unlogged === 1 ? '' : 's'} not logged today` : null,
+      calls ? `${calls} follow-up call${calls === 1 ? '' : 's'} due` : null,
+    ].filter(Boolean)
     const payload = JSON.stringify({
-      title: 'Unlogged cases',
-      body: `${count} active case${count === 1 ? '' : 's'} not logged today`,
+      title: unlogged ? 'Unlogged cases' : 'Follow-up calls due',
+      body: parts.join(' · '),
       url: '/',
     })
     try {

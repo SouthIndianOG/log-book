@@ -376,6 +376,29 @@ Tapping the badge opens a unified **OPD Action Items** drawer/screen to review o
 - It appears under **OPD Action Items → HPE Pending**.
 - Tapping a pending item opens a quick modal to enter the biopsy result text and mark as `'received'`, moving it off the pending list.
 
+## Mode 3 — Planned surgeries (elective waitlist)
+
+"Plan" tab (`src/features/planned/`, table `planned_surgeries`, migration
+0007). For patients who need an elective procedure (hysterectomy, LSCS,
+etc.), so they can be batched onto a surgery day.
+
+- **Entry:** name, age, phone, OPD no., diagnosis, procedure (same
+  autocomplete list as Ward), hospital, package quoted (₹), notes, pre-op
+  workup checklist (Hb · Blood group · Viral markers · USG · Fitness), next
+  follow-up call date (+1/+2/+4 wk quick picks).
+- **Status:** waiting → booked (surgery date + hospital) → done | cancelled.
+- **Surgery day:** any date + hospital he picks, no cap. "Book surgery day"
+  ticks waiting patients onto it (workup readiness shown per patient).
+- **Calendar:** month view; tap a day → patients grouped by hospital with
+  procedure, workup, cost and day total.
+- **Written plan:** WhatsApp only, Kannada only. A wa.me link opens WhatsApp
+  with the plan typed out; he presses send. Nothing is sent by the app.
+- **Operated:** "admit to Ward" creates an active Ward case (elective,
+  admit date = surgery date) and marks the plan done with `case_id`.
+- **Follow-up reminders:** amber badge on the Plan tab for calls due
+  (`next_call_date <= today`), plus a line in the 5 pm push (counts only, no
+  names).
+
 ## Export (fellowship submission & personal logs)
 
 Dedicated screen for viewing, filtering, and exporting logbook data.

@@ -11,11 +11,14 @@ import { AnalyticsScreen } from './features/analytics/AnalyticsScreen'
 import { EnableNudgeBanner } from './features/push/EnableNudgeBanner'
 import { SyncDot } from './components/SyncDot'
 import { useReferredCases } from './features/cases/useReferredCases'
+import { PlannedHome } from './features/planned/PlannedHome'
+import { usePlannedSurgeries } from './features/planned/usePlannedSurgeries'
 
-type Mode = 'cases' | 'opd' | 'payments' | 'analytics' | 'export'
+type Mode = 'cases' | 'planned' | 'opd' | 'payments' | 'analytics' | 'export'
 
 const TABS: { mode: Mode; label: string }[] = [
   { mode: 'cases', label: 'Ward' },
+  { mode: 'planned', label: 'Plan' },
   { mode: 'opd', label: 'OPD' },
   { mode: 'payments', label: 'Pay' },
   { mode: 'analytics', label: 'Stats' },
@@ -26,6 +29,7 @@ function App() {
   const { session, loading } = useSession()
   const [mode, setMode] = useState<Mode>('cases')
   const { pendingCount: pendingReferrals } = useReferredCases()
+  const { callsDue } = usePlannedSurgeries()
 
   useEffect(() => {
     if (session) void ensureComplicationTypesSeeded(session.user.id)
@@ -57,6 +61,11 @@ function App() {
                 {pendingReferrals}
               </span>
             )}
+            {tab.mode === 'planned' && callsDue > 0 && (
+              <span className="ml-1 align-top text-[10px] bg-amber-500 text-white rounded-full px-1.5 py-0.5">
+                {callsDue}
+              </span>
+            )}
           </button>
         ))}
         <SyncDot />
@@ -70,6 +79,7 @@ function App() {
       </nav>
       <EnableNudgeBanner userId={session.user.id} />
       {mode === 'cases' && <CasesHome userId={session.user.id} />}
+      {mode === 'planned' && <PlannedHome userId={session.user.id} />}
       {mode === 'opd' && <OpdHome userId={session.user.id} />}
       {mode === 'payments' && <PaymentsHome userId={session.user.id} />}
       {mode === 'analytics' && <AnalyticsScreen userId={session.user.id} />}
