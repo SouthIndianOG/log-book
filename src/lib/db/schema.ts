@@ -5,6 +5,7 @@ import type {
   ComplicationType,
   OpdEntry,
   HospitalVisit,
+  PlannedSurgery,
   Attachment,
   PushSubscriptionRecord,
   SyncQueueItem,
@@ -17,6 +18,7 @@ export class LogbookDB extends Dexie {
   complication_types!: Table<ComplicationType, string>
   opd_entries!: Table<OpdEntry, string>
   hospital_visits!: Table<HospitalVisit, string>
+  planned_surgeries!: Table<PlannedSurgery, string>
   attachments!: Table<Attachment, string>
   push_subscriptions!: Table<PushSubscriptionRecord, string>
   sync_queue!: Table<SyncQueueItem, number>
@@ -56,6 +58,11 @@ export class LogbookDB extends Dexie {
       push_subscriptions: 'id, user_id, endpoint',
       sync_queue: '++id, table, createdAt',
       sync_meta: 'table',
+    })
+
+    // Only the new table is listed; Dexie carries the other stores forward.
+    this.version(4).stores({
+      planned_surgeries: 'id, user_id, status, surgery_date, next_call_date, updated_at',
     })
   }
 }
