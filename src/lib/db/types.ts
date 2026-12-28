@@ -236,6 +236,33 @@ export interface PlannedSurgery {
   created_at: string
 }
 
+// LTO register: laparoscopic tubal ligation cases toward empanelment
+// (60 done independently, logbook submitted to the DSO).
+export type LtoMethod = 'ring' | 'clip'
+
+export interface LtoCase {
+  id: string
+  user_id: string
+  case_date: string
+  patient_name: string
+  patient_age?: number | null
+  // Parity as written, e.g. "P2L2" or "G3P2"
+  parity?: string | null
+  living_children?: number | null
+  // Hospital or camp where it was done
+  facility?: string | null
+  ip_number?: string | null
+  method?: LtoMethod | null
+  anaesthesia?: string | null
+  complication?: string | null
+  follow_up?: string | null
+  // Only independently done cases count toward the 60
+  independent: boolean
+  notes?: string | null
+  updated_at: string
+  created_at: string
+}
+
 export interface Attachment {
   id: string
   entry_id?: string | null
@@ -263,6 +290,7 @@ export const SYNCED_TABLES = [
   'opd_entries',
   'hospital_visits',
   'planned_surgeries',
+  'lto_cases',
   'attachments',
   'push_subscriptions',
 ] as const
@@ -278,6 +306,7 @@ export const TABLES_WITH_UPDATED_AT: readonly SyncTable[] = [
   'opd_entries',
   'hospital_visits',
   'planned_surgeries',
+  'lto_cases',
 ]
 
 // attachments has no user_id column (scoped via its parent entry instead)
@@ -289,6 +318,7 @@ export const PULLABLE_TABLES: readonly SyncTable[] = [
   'opd_entries',
   'hospital_visits',
   'planned_surgeries',
+  'lto_cases',
 ]
 
 export interface SyncQueueItem {

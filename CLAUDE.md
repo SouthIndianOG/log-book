@@ -399,6 +399,28 @@ etc.), so they can be batched onto a surgery day.
   (`next_call_date <= today`), plus a line in the 5 pm push (counts only, no
   names).
 
+## Mode 4 — LTO register (laparoscopic tubal ligation, for empanelment)
+
+"LTO" tab (`src/features/lto/`, table `lto_cases`, migration 0008). Govt of
+Karnataka empanelment needs 60 LTO cases done independently, with a
+logbook submitted to the DSO. The DSO's form isn't known yet.
+
+- **Per case:** date, patient name, age, parity (as written, e.g. P2L2),
+  living children, hospital or camp, IP no., method (Ring / Clip),
+  anaesthesia (chips + free text), complication (chips + free text, blank
+  exports as "Nil"), follow-up (free text), "done independently" (default
+  on), notes (not exported).
+- **Count:** header shows `N / 60 independent` with a progress bar.
+  Independent cases get a running number (#1, #2…) in date order;
+  supervised cases are logged but not numbered or counted.
+- **Export for DSO:** on-screen table, "Copy table" (tab-separated, pastes
+  into Excel / Sheets / Word as a table) and CSV download. Independent only
+  by default.
+- **Changing the columns:** edit `LTO_EXPORT_COLUMNS` in
+  `src/features/lto/lto.ts` (header, order, how each value is written).
+  A new field also needs a column in a new migration + `LtoCase` type + the
+  form.
+
 ## Export (fellowship submission & personal logs)
 
 Dedicated screen for viewing, filtering, and exporting logbook data.

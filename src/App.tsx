@@ -13,12 +13,14 @@ import { SyncDot } from './components/SyncDot'
 import { useReferredCases } from './features/cases/useReferredCases'
 import { PlannedHome } from './features/planned/PlannedHome'
 import { usePlannedSurgeries } from './features/planned/usePlannedSurgeries'
+import { LtoHome } from './features/lto/LtoHome'
 
-type Mode = 'cases' | 'planned' | 'opd' | 'payments' | 'analytics' | 'export'
+type Mode = 'cases' | 'planned' | 'lto' | 'opd' | 'payments' | 'analytics' | 'export'
 
 const TABS: { mode: Mode; label: string }[] = [
   { mode: 'cases', label: 'Ward' },
   { mode: 'planned', label: 'Plan' },
+  { mode: 'lto', label: 'LTO' },
   { mode: 'opd', label: 'OPD' },
   { mode: 'payments', label: 'Pay' },
   { mode: 'analytics', label: 'Stats' },
@@ -80,6 +82,7 @@ function App() {
       <EnableNudgeBanner userId={session.user.id} />
       {mode === 'cases' && <CasesHome userId={session.user.id} />}
       {mode === 'planned' && <PlannedHome userId={session.user.id} />}
+      {mode === 'lto' && <LtoHome userId={session.user.id} />}
       {mode === 'opd' && <OpdHome userId={session.user.id} />}
       {mode === 'payments' && <PaymentsHome userId={session.user.id} />}
       {mode === 'analytics' && <AnalyticsScreen userId={session.user.id} />}
