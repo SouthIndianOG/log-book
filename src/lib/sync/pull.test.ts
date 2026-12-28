@@ -27,6 +27,7 @@ afterEach(async () => {
   await db.opd_entries.clear()
   await db.hospital_visits.clear()
   await db.planned_surgeries.clear()
+  await db.lto_cases.clear()
   await db.sync_meta.clear()
   fromMock.mockClear()
 })
@@ -158,5 +159,35 @@ describe('pullRemoteChanges', () => {
 
     expect((await db.planned_surgeries.get('plan-1'))?.surgery_date).toBe('2027-01-16')
     expect((await db.sync_meta.get('planned_surgeries'))?.lastSyncedAt).toBe('2026-12-25T00:00:00Z')
+  })
+
+  it('pulls lto_cases (the LTO register)', async () => {
+    // Sixth in PULLABLE_TABLES order, after planned_surgeries
+    orderMock
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: 'lto-1',
+            user_id: 'user-1',
+            case_date: '2026-12-29',
+            patient_name: 'Remote',
+            method: 'ring',
+            independent: true,
+            updated_at: '2026-12-29T00:00:00Z',
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValue({ data: [], error: null })
+
+    await pullRemoteChanges('user-1')
+
+    expect((await db.lto_cases.get('lto-1'))?.method).toBe('ring')
+    expect((await db.sync_meta.get('lto_cases'))?.lastSyncedAt).toBe('2026-12-29T00:00:00Z')
   })
 })

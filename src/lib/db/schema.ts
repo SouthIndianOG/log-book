@@ -6,6 +6,7 @@ import type {
   OpdEntry,
   HospitalVisit,
   PlannedSurgery,
+  LtoCase,
   Attachment,
   PushSubscriptionRecord,
   SyncQueueItem,
@@ -19,6 +20,7 @@ export class LogbookDB extends Dexie {
   opd_entries!: Table<OpdEntry, string>
   hospital_visits!: Table<HospitalVisit, string>
   planned_surgeries!: Table<PlannedSurgery, string>
+  lto_cases!: Table<LtoCase, string>
   attachments!: Table<Attachment, string>
   push_subscriptions!: Table<PushSubscriptionRecord, string>
   sync_queue!: Table<SyncQueueItem, number>
@@ -63,6 +65,11 @@ export class LogbookDB extends Dexie {
     // Only the new table is listed; Dexie carries the other stores forward.
     this.version(4).stores({
       planned_surgeries: 'id, user_id, status, surgery_date, next_call_date, updated_at',
+    })
+
+    // LTO register (laparoscopic tubal ligation cases toward empanelment)
+    this.version(5).stores({
+      lto_cases: 'id, user_id, case_date, updated_at',
     })
   }
 }
